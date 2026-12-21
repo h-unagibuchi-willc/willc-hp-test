@@ -1,0 +1,299 @@
+/* dot.js — コンセプト「一つの点が、社会を動かす」の主役。
+   ロゴの球と黄色い点を WebGL2 で立体に描き、区画ごとに形を変える。
+   HTML 側： <section data-form="logo" data-theme="light">
+   形（data-form）：logo / scatter / seat / ring / wave / mass / guide / spiral / fill
+   下層ページ用：chain（3事業）/ pyramid（バリュー）/ bridge（顧客と自社）/ bubble（発信）/ climb（成長）/ question（質問）/ talk（対話）/ alone（404）
+   最初の区画が .page-head のときは、見出しと一緒に上へ流れる
+   色（data-theme）：light / dark / yellow（body[data-theme] に反映し、CSS が背景と文字色を変える）
+   WebGL が使えない・動きを減らす設定のときは、静止したロゴ（.dot-fallback）を見せる */
+(() => {
+  const sections = [...document.querySelectorAll('[data-form]')];
+  const canvas = document.querySelector('.dot-canvas');
+  if (!canvas || !sections.length) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const smooth = t => t * t * t * (t * (6 * t - 15) + 10); // 動き出しと止まり際の加速度まで 0 にする
+
+  /* ---------- 背景の色（WebGL が無くても動かす） ---------- */
+  const setTheme = () => {
+    let cur = sections[0];
+    for (const s of sections) if (s.getBoundingClientRect().top < innerHeight * 0.5) cur = s;
+    const th = cur.dataset.theme || 'light';
+    if (document.body.dataset.theme !== th) document.body.dataset.theme = th;
+  };
+
+  const gl = reduce ? null : canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' });
+  const fallback = () => {
+    document.documentElement.classList.add('no-dot');
+    addEventListener('scroll', setTheme, { passive: true });
+    setTheme();
+  };
+  if (!gl) return fallback();
+
+  /* ---------- 描画 ---------- */
+  const N = 9;
+  const VS = `#version 300 es
+  in vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
+  const FS = `#version 300 es
+  precision highp float;
+  uniform vec2 uRes; uniform vec4 uB[${N}]; uniform float uL[${N - 1}];
+  uniform vec4 uY; uniform vec4 uT; uniform float uFlat, uDark, uK;
+  out vec4 o;
+  float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*h*k*.16667; }
+  float cap(vec3 p,vec3 a,vec3 b,float r){ vec3 pa=p-a,ba=b-a; float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.,1.); return length(pa-ba*h)-r; }
+  // 指数の足し合わせでつなぐ。曲がり具合まで途切れないので、映り込みがつなぎ目で折れない
+  float black(vec3 p){
+    float d=1e4,s=0.,k=uK*.36,x;
+    for(int i=0;i<${N};i++) if(uB[i].w>.002){ x=length(p-uB[i].xyz)-uB[i].w; if(x<d){ s=s*exp((x-d)/k)+1.; d=x; } else s+=exp((d-x)/k); }
+    for(int i=0;i<${N - 1};i++) if(uL[i]>.002){ x=cap(p,uB[i].xyz,uB[i+1].xyz,uL[i]); if(x<d){ s=s*exp((x-d)/k)+1.; d=x; } else s+=exp((d-x)/k); }
+    return d-k*log(max(s,1.));
+  }
+  float yellow(vec3 p){
+    float d=length(p-uY.xyz)-uY.w;
+    if(uT.w>.01){ // 吹き出しの尾
+      vec3 ba=uT.xyz-uY.xyz; float h=clamp(dot(p-uY.xyz,ba)/dot(ba,ba),0.,1.);
+      d=smin(d,length(p-uY.xyz-ba*h)-mix(uY.w*.82,.012,h),.06);
+    }
+    return d;
+  }
+  float map(vec3 p){ return min(black(p),yellow(p)); }
+  // 画面に平行な向きで見るので、平面上の距離だけで「絶対に当たらない画素」を先に捨てられる
+  float bound(vec2 p){
+    float d=length(p-uY.xy)-uY.w*(1.+.6*uT.w);
+    for(int i=0;i<${N};i++) if(uB[i].w>.002) d=min(d,length(p-uB[i].xy)-uB[i].w);
+    for(int i=0;i<${N - 1};i++) if(uL[i]>.002) d=min(d,cap(vec3(p,0.),vec3(uB[i].xy,0.),vec3(uB[i+1].xy,0.),uL[i]));
+    return d-uK*.9;
+  }
+  float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
+  float box(vec2 q,vec2 c,vec2 s,float b){ vec2 d=abs(q-c)-s; return (1.-smoothstep(-b,b,d.x))*(1.-smoothstep(-b,b,d.y)); }
+  void main(){
+    vec2 p=(gl_FragCoord.xy*2.-uRes)/uRes.y; float px=2./uRes.y;
+    if(bound(p)>px*2.){ o=vec4(0.); return; }
+    float t=0.,md=1e5,mt=0.; bool hit=false;
+    for(int i=0;i<80;i++){
+      float d=map(vec3(p,2.6-t));
+      if(d<md){ md=d; mt=t; }
+      if(d<px*.12){ hit=true; break; }
+      t+=d*.92; if(t>7.) break;
+    }
+    float a=hit?1.:clamp(1.-md/(px*1.4),0.,1.);
+    if(a<=0.){ o=vec4(0.); return; }
+    vec3 q=vec3(p,2.6-mt); vec2 e=vec2(1.,-1.)*max(px*.8,.0022);
+    vec3 n=normalize(e.xyy*map(q+e.xyy)+e.yyx*map(q+e.yyx)+e.yxy*map(q+e.yxy)+e.xxx*map(q+e.xxx));
+    vec3 r=reflect(vec3(0.,0.,-1.),n); float f=pow(1.-clamp(n.z,0.,1.),4.);
+    vec3 Y=vec3(1.,.8824,0.),c,cy,cb;
+    vec3 L=normalize(vec3(-.45,.8,.55));
+    float isB=smoothstep(-px,px,yellow(q)-black(q)); // 触れ合う境目もなじませる
+    if(isB<1.){
+      float w=.5+.5*dot(n,L);
+      cy=Y*(.80+.24*w); cy=mix(cy,vec3(1.,.72,0.),.35*(1.-w)*(1.-w));
+      float sp=max(dot(r,L),0.);
+      cy=mix(cy,vec3(1.,.965,.70),.72*pow(sp,26.)+.20*pow(sp,7.)); // 足し算だと緑がかるので、温かい白へ寄せる
+      cy=mix(cy,Y,uFlat); c=cy;
+    }
+    if(isB>0.){
+      // 撮影スタジオの大きな布越しの光が写り込む、濡れた黒。光の縁も中もなだらかに
+      vec2 s=r.xy/(1.+max(r.z,0.));
+      float top=box(s,vec2(-.28,.60),vec2(.30,.17),.09)*(.50+.50*smoothstep(.38,.80,s.y));
+      float lit=top*1.05+box(s,vec2(-.2,.5),vec2(.35,.2),.5)*.10+box(s,vec2(.70,.05),vec2(.04,.34),.08)*.46+box(s,vec2(-.2,-.74),vec2(.36,.03),.14)*.17;
+      cb=vec3(.026)+lit*mix(.70,1.,f)+f*mix(.12,.42,uDark);
+      cb+=vec3(.055)*pow(.5+.5*n.y,2.);
+      vec3 ty=uY.xyz-q; float ly=length(ty); // 黄色い点の光を拾う
+      float g=pow(max(dot(n,ty/ly),0.),2.)*smoothstep(1.3,.0,ly-uY.w)*smoothstep(.0,.06,uY.w);
+      cb+=Y*g*.55; c=isB<1.?mix(cy,cb,isB):cb;
+    }
+    c+=(grain(gl_FragCoord.xy)-.5)/255.; // 色の段差（縞）を消す
+    o=vec4(clamp(c,0.,1.)*a,a);
+  }`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.warn('dot.js', gl.getShaderInfoLog(s)); return null; } return s; };
+  const v = sh(gl.VERTEX_SHADER, VS), fr = sh(gl.FRAGMENT_SHADER, FS);
+  if (!v || !fr) return fallback();
+  const pr = gl.createProgram(); gl.attachShader(pr, v); gl.attachShader(pr, fr); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return fallback();
+  gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = {}; ['uRes', 'uB', 'uL', 'uY', 'uT', 'uFlat', 'uDark', 'uK'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+
+  /* ---------- 形。b=黒い球[x,y,z,半径]、l=つなぎの太さ、y=黄色い点、tail=吹き出しの尾 ---------- */
+  const pad = (b, at) => { const r = b.map(x => x.slice()); while (r.length < N) r.push([...(at || b[b.length - 1]).slice(0, 3), 0]); return r; };
+  const links = (n, w) => Array.from({ length: N - 1 }, (_, i) => i < n ? w : 0);
+  const rnd = i => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
+  const SHAPES = {
+    logo: { b: pad([[-1.03, .32, 0, .262], [-.54, -.32, 0, .262], [-.04, .30, 0, .262], [.48, -.32, 0, .262]]), l: links(3, .085), y: [1.06, .37, 0, .29], tail: 1 },
+    scatter: { b: [[.62, .52, -.2, .20], [1.02, -.16, 0, .30], [.30, .80, -.4, .09], [1.18, .72, -.3, .12], [.52, -.52, -.1, .13], [.80, -.82, -.3, .19], [-.10, -.74, -.4, .07], [-.60, .84, -.4, .06], [1.30, .30, -.5, .08]], l: links(0), y: [.72, .06, .3, .13], tail: 0 },
+    ring: (() => { const p = i => { const a = Math.PI * (.25 - i / 4); return [Math.cos(a) * .74, Math.sin(a) * .74]; };
+      return { b: pad([1, 2, 3, 4, 5, 6, 7].map(i => [...p(i), 0, .215])), l: links(6, .075), y: [...p(0), .0, .25], tail: 0 }; })(),
+    wave: { b: Array.from({ length: N }, (_, i) => [-1.2 + i * .27, Math.sin(i * .95) * .30, Math.cos(i * .95) * .3, .125 + i * .009]), l: links(N - 1, .06), y: [1.32, .34, .1, .2], tail: 0 },
+    mass: { b: [[0, -.1, 0, .46], [-.52, .16, .1, .30], [-.22, .52, -.1, .27], [.46, .30, 0, .31], [.62, -.24, .1, .24], [.16, -.62, 0, .26], [-.44, -.46, .1, .29], [-.80, -.18, -.1, .17], [.20, .66, .1, .17]], l: links(0), y: [.52, .78, .15, .23], tail: 0 },
+    spiral: { b: Array.from({ length: N }, (_, i) => { const a = .7 + i * .82, R = .30 + i * .085; return [Math.cos(a) * R, Math.sin(a) * R, -.1 * i, .075 + i * .019]; }), l: links(N - 1, .035), y: [0, 0, .1, .15], tail: 0 },
+    chain: { b: pad([[-1.0, -.38, 0, .37], [-.12, -.02, .05, .37], [.72, .38, 0, .37]]), l: links(2, .1), y: [1.24, .84, .1, .2], tail: 0 },
+    pyramid: { b: [[-.84, -.66, 0, .24], [-.28, -.66, 0, .24], [.28, -.66, 0, .24], [.84, -.66, 0, .24], [-.56, -.16, 0, .24], [0, -.16, 0, .24], [.56, -.16, 0, .24], [-.28, .34, 0, .24], [.28, .34, 0, .24]], l: links(0), y: [0, .84, 0, .24], tail: 0 },
+    bridge: { b: pad([[-.92, -.10, 0, .44], [.92, .10, 0, .44]]), l: links(1, .055), y: [0, 0, .16, .21], tail: 0 },
+    bubble: { b: pad([[.1, 0, -.6, 0]]), l: links(0), y: [.1, .05, 0, .74], tail: 1 },
+    climb: { b: Array.from({ length: N }, (_, i) => [-1.3 + i * .245 + i * i * .004, -.74 + i * i * .017, 0, .055 + i * .0155]), l: links(0), y: [1.36, .82, .1, .25], tail: 0 },
+    question: { b: pad([[-.44, .38, 0, .13], [-.30, .72, 0, .135], [.04, .86, 0, .14], [.37, .69, 0, .14], [.42, .33, 0, .14], [.16, .06, 0, .135], [.02, -.24, 0, .13]]), l: links(6, .1), y: [.02, -.72, 0, .18], tail: 0 },
+    talk: { b: pad([[-.42, .22, -.05, .56], [-.80, -.34, 0, .06]]), l: links(1, .07), y: [.66, -.34, .25, .36], tail: 1 },
+    alone: { b: [[-1.1, 0, 0, .2], [-.55, 0, 0, .2], [0, 0, 0, .2], [1.1, 0, 0, .2], [-1.1, -.55, 0, .2], [-.55, -.55, 0, .2], [0, -.55, 0, .2], [.55, -.55, 0, .2], [1.1, -.55, 0, .2]], l: links(0), y: [.55, .62, .2, .2], tail: 0 },
+    guide: { b: pad([[0, 0, 0, 0]]), l: links(0), y: [0, 0, 0, .05], tail: 0 },
+    fill: { b: pad([[0, 0, -4, 0]]), l: links(0), y: [0, 0, 0, 1], tail: 0 }
+  };
+  // 置き場所 [横(-1左〜1右), 縦(-1下〜1上), 大きさ]。大きさは PC＝高さ基準、スマホ＝幅基準
+  const PLACE = {
+    pc: { logo: [.35, .27, .55], scatter: [.1, 0, 1], ring: [.46, 0, .72], wave: [.42, 0, .62], mass: [.48, -.02, .72], spiral: [.60, .06, .66],
+      chain: [.41, .07, .62], pyramid: [.50, .02, .66], bridge: [.52, .50, .48], bubble: [.62, .28, .56], climb: [.57, .43, .40], question: [.60, .24, .60], talk: [.50, .28, .56], alone: [.55, .48, .44] },
+    sp: { logo: [0, .40, .70], scatter: [0, .1, .9], ring: [0, .44, .72], wave: [0, .46, .66], mass: [0, .42, .66], spiral: [0, .50, .72],
+      chain: [0, .40, .66], pyramid: [0, .46, .72], bridge: [0, .40, .64], bubble: [.1, .40, .62], climb: [0, .40, .62], question: [.1, .40, .72], talk: [0, .40, .72], alone: [0, .44, .66] }
+  };
+  let W, H, A, sp;
+  const sub = sections[0].classList.contains('page-head'); // 下層ページ
+  const HEAD = { logo: [.52, .44, .42], ring: [.54, .28, .56], wave: [.42, .28, .56], mass: [.54, .28, .56], spiral: [.56, .24, .60], scatter: [.12, .18, .9] };
+  const HALF = { logo: .62, ring: 1, wave: .5, mass: .98, spiral: 1.12, scatter: 1, chain: .95, bridge: .56, bubble: .9, climb: 1, question: 1, talk: .85, alone: .85 }; // 形の縦の半分
+  let headTop = 0; // 見出しの文字が始まる高さ（スマホで、立体を上の空きに収めるために測る）
+  const world = (name, first, sec) => {
+    first = first && sub;
+    const s = SHAPES[name], out = { b: [], l: [], y: null, t: null, flat: 0, rot: 0, pin: 0 };
+    if (name === 'guide') { // 読み進んだ位置を示す小さな点
+      const max = document.documentElement.scrollHeight - innerHeight, pg = max > 0 ? scrollY / max : 0;
+      const c = [A - (sp ? .05 : .075), .72 - pg * 1.44, 0];
+      out.b = s.b.map(() => [...c, 0]); out.l = s.l; out.y = [...c, sp ? .014 : .02]; out.t = [...c, 0]; return out;
+    }
+    if (name === 'seat') { // 黄色い点が、最初の空席に収まる
+      const e = document.querySelector('.seats i'), b = e.getBoundingClientRect();
+      const c = [((b.left + b.width / 2) / W * 2 - 1) * A, 1 - (b.top + b.height / 2) / H * 2, 0];
+      out.b = SHAPES.guide.b.map((_, i) => [c[0] + 2.2 * A + i * .1, c[1], -.5, 0]); out.l = SHAPES.guide.l; out.y = [...c, b.width / H]; out.t = [...c, 0]; out.pin = 1; return out;
+    }
+    if (name === 'fill') {
+      const R = Math.hypot(A, 1) * 1.7;
+      out.b = s.b.map(() => [0, -.2, -R, 0]); out.l = s.l; out.y = [0, 0, -R - .2, R]; out.t = [0, 0, -R, 0]; out.flat = 1; return out;
+    }
+    let [px, py, sc0] = PLACE[sp ? 'sp' : 'pc'][name];
+    if (first && !sp && HEAD[name]) [px, py, sc0] = HEAD[name];
+    if (name === 'logo' || first) py += scrollY / H * 2; // 見出しと一緒に上へ流す（黒い球が黒い文字に重ならないように）
+    let sc = sp ? sc0 * Math.min(A, .6) : Math.min(sc0, A * sc0 / 1.35), hold = 0;
+    if (first && sp && headTop) { // ヘッダーと文字のあいだに、はみ出さない大きさで置く
+      const top = 68, room = (headTop - top) / H * 2;
+      sc = Math.min(sc, room / 2 * .94 / HALF[name]); py += 1 - (top + headTop) / H - PLACE.sp[name][1];
+    }
+    if (sp && sec && sec.classList.contains('stage')) { hold = Math.max(0, -sec.getBoundingClientRect().top); py += hold / H * 2; } // 縦長画面では、文章と一緒に上へ流す
+    const cx = px * A, tr = p => [cx + p[0] * sc, py + p[1] * sc, p[2] * sc];
+    out.b = s.b.map(q => [...tr(q), q[3] * sc]); out.l = s.l.map(w => w * sc);
+    out.y = [...tr(s.y), s.y[3] * sc]; out.t = [...tr([s.y[0] - .27 * s.y[3] / .29, s.y[1] - .345 * s.y[3] / .29, s.y[2]]), s.tail];
+    out.c = [cx, py, 0]; out.rot = 1; if (name === 'logo' || first || hold) out.pin = 1;
+    return out;
+  };
+  const lerpA = (a, b, t) => a.map((x, i) => mix(x, b[i], t));
+  const mixAll = (a, b, t, u) => ({
+    b: a.b.map((q, i) => lerpA(q, b.b[i], smooth(clamp(u * 1.3 - i * .0375, 0, 1)))), l: lerpA(a.l, b.l, t * t),
+    y: lerpA(a.y, b.y, t), t: lerpA(a.t, b.t, t), flat: mix(a.flat, b.flat, clamp(t * 2.4 - 1, 0, 1)), c: a.c && b.c ? lerpA(a.c, b.c, t) : (a.c || b.c),
+    rot: mix(a.rot, b.rot, t), pin: mix(a.pin, b.pin, t) });
+  const blend = (a, b, u) => u <= 0 ? a : u >= 1 ? b : mixAll(a, b, smooth(u), u);
+
+  /* ---------- 大きさ。重い端末では自動で解像度を下げる ---------- */
+  let q = 1;
+  const resize = () => {
+    W = innerWidth; H = canvas.clientHeight || innerHeight; A = W / H; sp = W < 768 || A < 1;
+    const cr = sub && sections[0].querySelector('.breadcrumb'); if (cr) headTop = cr.getBoundingClientRect().top + scrollY;
+    // 細かく描いてから縮めて、輪郭のギザつきを消す。画素の総数には上限を置く
+    const d = Math.min(Math.max(devicePixelRatio || 1, 1.6), 2, Math.sqrt(4.2e6 / (W * H))) * q;
+    canvas.width = Math.round(W * d); canvas.height = Math.round(H * d);
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.uniform2f(U.uRes, canvas.width, canvas.height);
+  };
+  addEventListener('resize', resize); resize(); if (document.fonts) document.fonts.ready.then(resize);
+
+  /* ---------- 指の動き ---------- */
+  const m = { x: 0, y: 0, tx: 0, ty: 0, on: 0, ton: 0 };
+  if (matchMedia('(pointer: fine)').matches) {
+    addEventListener('mousemove', e => { m.tx = e.clientX / W * 2 - 1; m.ty = 1 - e.clientY / H * 2; m.ton = 1; });
+    document.addEventListener('mouseleave', () => m.ton = 0);
+  }
+
+  /* ---------- 毎フレーム ---------- */
+  const t0 = performance.now(); let last = t0, frames = 0, dark = 0, cur = null;
+  // 止まった状態から動き出し、一度だけ軽く行き過ぎて収まるばね（t は秒）
+  const spring = (t, w = 5.2, z = .62) => { if (t <= 0) return 0; const d = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * t); return 1 - e * (Math.cos(d * t) + z * w / d * Math.sin(d * t)); };
+  // 形を一列の数にして、まとめて追従させる
+  const LI = N * 4, YE = LI + N - 1, TA = YE + 4, FL = TA + 4, ROT = FL + 1, C = ROT + 1;
+  const isY = Array.from({ length: TA + 4 }, (_, i) => i < LI ? i % 4 === 1 : i === YE + 1 || i === TA + 1);
+  const pack = s => [...s.b.flat(), ...s.l, ...s.y, ...s.t, s.flat, s.rot, ...(s.c || (cur ? cur.slice(C, C + 3) : [0, 0, 0]))];
+  let vel = null, lastY = scrollY;
+  const B = new Float32Array(N * 4), Lk = new Float32Array(N - 1);
+  // 30コマごとに平均を取り、遅ければ解像度を一段下げる。下げても速くならないなら原因は描画ではないので元に戻してやめる
+  let acc = 0, cnt = 0, before = 0, locked = false;
+  function tune(dt) {
+    if (++frames < 40 || locked) return;
+    acc += dt; if (++cnt < 30) return;
+    const avg = acc / cnt; acc = cnt = 0;
+    if (before && avg > before * .88) { q = Math.min(1, q / .8); locked = true; resize(); return; }
+    if (avg > 22 && q > .45) { before = avg; q *= .8; resize(); } else { before = 0; if (frames > 600) locked = true; }
+  }
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (document.hidden) { last = now; return; }
+    const dt = Math.min(now - last, 100); last = now;
+    tune(dt);
+    setTheme();
+
+    // 区画の位置から、いまの形を決める
+    let s = world(sections[0].dataset.form, true);
+    for (let i = 1; i < sections.length; i++) {
+      const top = sections[i].getBoundingClientRect().top;
+      if (top > H) break;
+      const fm = sections[i].dataset.form, from = fm === 'fill' ? .75 : fm === 'seat' ? .62 : fm === 'scatter' ? .8 : .95, len = fm === 'fill' ? .7 : fm === 'seat' ? .4 : .8;
+      s = blend(s, world(sections[i].dataset.form, false, sections[i]), clamp((H * from - top) / (H * len), 0, 1));
+    }
+    // 開幕：黄色い点が落ちてきて、そこから黒い球が生まれ、ロゴになる
+    const T = (now - t0) / 1000;
+    if (T < 3.6 && s.c) {
+      const c = s.c, fall = clamp(T / .55, 0, 1), k = spring(T - .5), yy = mix(1.6, c[1], fall * fall);
+      const seed = smooth(clamp((T - .5) / .6, 0, 1));
+      s = { ...s, b: s.b.map((b, i) => { const ki = spring(T - .5 - i * .06); return [mix(c[0], b[0], ki), mix(yy, b[1], ki), b[2], b[3] * smooth(clamp((T - .5) / .8, 0, 1))]; }),
+        l: s.l.map(w => w * seed), y: [mix(c[0], s.y[0], k), mix(yy, s.y[1], k), s.y[2] + .2 * (1 - seed), s.y[3] * mix(1, 1, k)],
+        t: [mix(c[0] - .1, s.t[0], k), mix(yy, s.t[1], k), s.t[2], s.t[3] * smooth(clamp((T - 1.1) / 1.1, 0, 1))] };
+    }
+    // なめらかに加速し、行き過ぎずに追いつかせる（速さが途切れないので、液体らしく見える）
+    const dy = (scrollY - lastY) / H * 2; lastY = scrollY;
+    const goal = pack(s);
+    if (!cur) { cur = goal; vel = goal.map(() => 0); }
+    else {
+      const p = s.pin, w = T < 3.6 ? mix(38, 11, smooth(clamp(T - 2.4, 0, 1))) : 11, h = dt / 1000, e = Math.exp(-w * h);
+      if (cur[ROT] < .03) for (let i = 0; i < 3; i++) { cur[C + i] = goal[C + i]; vel[C + i] = 0; }
+      for (let i = 0; i < goal.length; i++) {
+        if (i < TA + 3 && isY[i] || i === C + 1) cur[i] += dy * p; // 本文と一緒に動く分は遅らせない
+        const x = cur[i] - goal[i], k = (vel[i] + w * x) * h;
+        vel[i] = (vel[i] - w * k) * e; cur[i] = goal[i] + (x + k) * e;
+      }
+    }
+    const em = 1 - Math.exp(-dt / 190);
+    m.x = mix(m.x, m.tx, em); m.y = mix(m.y, m.ty, em); m.on = mix(m.on, m.ton, em);
+
+    const c = [cur[C], cur[C + 1]], still = clamp(cur[FL], 0, 1), rot = clamp(cur[ROT], 0, 1);
+    const ry = (m.x * .38 + Math.sin(T * .35) * .12) * rot, rx = (-m.y * .22 + Math.cos(T * .28) * .07) * rot;
+    const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
+    const place = (o, r, i) => {
+      let X = cur[o] - c[0], Y = cur[o + 1] - c[1], Z = cur[o + 2];
+      [X, Z] = [X * cy + Z * sy, -X * sy + Z * cy]; [Y, Z] = [Y * cx - Z * sx, Y * sx + Z * cx];
+      const amp = Math.min(r * .12, .03) * rot, x = c[0] + X + Math.sin(T * .7 + i * 1.7) * amp, y = c[1] + Y + Math.cos(T * .6 + i * 2.3) * amp;
+      // 指が真上を通っても向きが急に反転しないよう、近くでは弱める
+      const dx = x - m.x * A, dy = y - m.y, d2 = dx * dx + dy * dy, f = Math.exp(-d2 * 9) * .11 * m.on * rot * (1 - still) * clamp(r * 6, 0, 1) / Math.sqrt(d2 + .012);
+      return [x + dx * f, y + dy * f, Z];
+    };
+    let maxR = Math.max(cur[YE + 3], 0);
+    for (let i = 0; i < N; i++) { const r = Math.max(cur[i * 4 + 3], 0), p = place(i * 4, r, i); B.set([p[0], p[1], p[2], r], i * 4); maxR = Math.max(maxR, r); }
+    for (let i = 0; i < N - 1; i++) Lk[i] = Math.max(cur[LI + i], 0);
+    const yr = Math.max(cur[YE + 3], 0), yp = place(YE, yr, 11);
+    dark = mix(dark, document.body.dataset.theme === 'dark' ? 1 : 0, 1 - Math.exp(-dt / 200));
+    gl.uniform4fv(U.uB, B); gl.uniform1fv(U.uL, Lk);
+    gl.uniform4f(U.uY, yp[0], yp[1], yp[2], yr);
+    gl.uniform4f(U.uT, yp[0] + cur[TA] - cur[YE], yp[1] + cur[TA + 1] - cur[YE + 1], yp[2] + cur[TA + 2] - cur[YE + 2], clamp(cur[TA + 3], 0, 1));
+    gl.uniform1f(U.uFlat, still); gl.uniform1f(U.uDark, dark); gl.uniform1f(U.uK, clamp(maxR * .5, .02, .13));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  document.documentElement.classList.add('has-dot');
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); document.documentElement.classList.replace('has-dot', 'no-dot'); });
+  requestAnimationFrame(frame);
+  window.__dot = () => ({ q, w: canvas.width, h: canvas.height, frames, y: cur ? cur.slice(YE, YE + 2) : null, b: cur ? cur.slice(0, 2) : null });
+})();
