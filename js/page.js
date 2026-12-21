@@ -12,7 +12,7 @@
     el.style.display = 'inline-block';
     // 幅は、書体が読み込まれてから測る（先に測ると、数字と単位のあいだが空く）
     (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { const now = el.textContent; el.textContent = to.toLocaleString('ja-JP'); el.style.minWidth = ''; el.style.minWidth = el.offsetWidth + 'px'; el.textContent = now; });
-    ScrollTrigger.create({ trigger: el, start: 'top 80%', once: true, onEnter: () => gsap.to(o, { v: to, duration: 2.2, ease: 'power3.out', onUpdate: () => el.textContent = Math.round(o.v).toLocaleString('ja-JP') }) });
+    ScrollTrigger.create({ trigger: el, start: 'top 72%', once: true, onEnter: () => gsap.to(o, { v: to, duration: 1.8, ease: 'power3.out', onUpdate: () => el.textContent = Math.round(o.v).toLocaleString('ja-JP') }) });
   });
   // 書体が入ると文字の高さが変わるので、動きの始まる位置を測り直す
   if (window.ScrollTrigger && document.fonts) document.fonts.ready.then(() => ScrollTrigger.refresh());

@@ -57,11 +57,14 @@ body.is-menu-open .menu-btn::before, body.is-menu-open .menu-btn::after { backgr
 .cta { display: flex; align-items: center; gap: 28px; }
 
 /* 1,100万人の空席 */
-.gap { padding-block: clamp(120px, 22vh, 260px) clamp(120px, 24vh, 280px); }
+.gap__stage { height: 230vh; height: 230svh; } /* 数字を画面の真ん中に止めて、読み切ってから次へ */
+.gap__pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-items: center; } .gap__pin > .wrap { width: 100%; }
+.gap__stage--seats, .gap__stage--seats .gap__pin { height: auto; } .gap__stage--seats .gap__pin { position: static; padding-block: 8vh 24vh; }
+@media (min-width: 768px) and (min-height: 700px) { .gap__stage--seats { height: 190svh; } .gap__stage--seats .gap__pin { position: sticky; height: 100svh; padding-block: 72px 32px; } }
 .gap__pre { font-weight: 800; font-size: clamp(1.4rem, 1rem + 2.2vw, 3.25rem); line-height: 1.3; }
-.gap__num { font-weight: 800; font-size: clamp(5.4rem, 24vw, 29rem); line-height: 1.16; letter-spacing: -.07em; margin: -.06em 0 .04em -.05em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gap__num { font-weight: 800; font-size: clamp(5.4rem, min(24vw, 46svh), 29rem); line-height: 1.16; letter-spacing: -.07em; margin: -.06em 0 .04em -.05em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gap__num small { font-size: .2em; letter-spacing: -.02em; margin-left: .35em; }
-.seats { display: grid; grid-template-columns: repeat(22, 1fr); gap: clamp(6px, 1.1vw, 20px); margin-top: clamp(64px, 10vh, 120px); }
+.seats { display: grid; grid-template-columns: repeat(22, 1fr); gap: clamp(6px, 1.1vw, 20px); }
 .seats i { aspect-ratio: 1; border-radius: 50%; border: 1.5px solid #6a6a6a; transform: scale(0); transition: transform .9s cubic-bezier(.16,1,.3,1) calc(var(--i) * 9ms), background .6s 1.7s, border-color .6s 1.7s, box-shadow .6s 1.7s; }
 .seats.is-in i, .motion-off .seats i, .no-js .seats i { transform: none; }
 .no-dot .seats i:first-child, .no-js .seats i:first-child { background: #ffe100; border-color: #ffe100; }
@@ -171,7 +174,7 @@ body.is-menu-open .menu-btn::before, body.is-menu-open .menu-btn::after { backgr
   .phil { padding-top: 62svh; } .phil__h { font-size: min(11vw, 4.4rem); }
   .no-dot .phil { padding-top: 24vh; } .no-dot .dot-fallback { left: var(--gutter); right: var(--gutter); width: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .svc { height: auto; } .svc__pin { position: static; height: auto; padding-block: 80px; } .seats i { transform: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gap__stage, .gap__pin { height: auto !important; position: static !important; } .gap__pin { padding-block: 90px; } .svc { height: auto; } .svc__pin { position: static; height: auto; padding-block: 80px; } .seats i { transform: none; transition: none; } }
 
 .gnav .btn { font-weight: 800; }
 /* 黄色地では、ロゴの黄色い点が沈むので一色にする */

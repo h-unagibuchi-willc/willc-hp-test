@@ -1,7 +1,7 @@
 /* dot.js — コンセプト「一つの点が、社会を動かす」の主役。
    ロゴの球と黄色い点を WebGL2 で立体に描き、区画ごとに形を変える。
    HTML 側： <section data-form="logo" data-theme="light">
-   形（data-form）：logo / scatter / seat / ring / wave / mass / guide / spiral / fill
+   形（data-form）：logo / scatter / seat / ring / loop（続く＝∞。黄色い点が走り続ける）/ mass / guide / spiral / fill
    下層ページ用：chain（3事業）/ pyramid（バリュー）/ bridge（顧客と自社）/ bubble（発信）/ climb（成長）/ question（質問）/ talk（対話）/ alone（404）
    最初の区画が .page-head のときは、見出しと一緒に上へ流れる
    色（data-theme）：light / dark / yellow（body[data-theme] に反映し、CSS が背景と文字色を変える）
@@ -38,15 +38,26 @@
   const FS = `#version 300 es
   precision highp float;
   uniform vec2 uRes; uniform vec4 uB[${N}]; uniform float uL[${N - 1}];
-  uniform vec4 uY; uniform vec4 uT; uniform float uFlat, uDark, uK;
+  uniform vec4 uY; uniform vec4 uT; uniform float uFlat, uDark, uK; uniform vec4 uO, uOr; uniform vec3 uOc;
   out vec4 o;
   float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*h*k*.16667; }
   float cap(vec3 p,vec3 a,vec3 b,float r){ vec3 pa=p-a,ba=b-a; float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.,1.); return length(pa-ba*h)-r; }
+  // ∞ の管。左右の弧と、真ん中で上下にすれ違う2本。uOc=中心、uO=[大きさ,太さ]、uOr=傾き
+  const float LA=.82,LR=.50,LS=.60976,LC=.79259,LL=.64992;
+  float loop8(vec3 w){
+    w-=uOc; float Z=-w.y*uOr.w+w.z*uOr.z; vec3 p=vec3(w.x*uOr.x-Z*uOr.y,w.y*uOr.z+w.z*uOr.w,w.x*uOr.y+Z*uOr.x)/uO.x;
+    p.xy=vec2(p.x*.98720+p.y*.15943,-p.x*.15943+p.y*.98720);
+    vec2 v=vec2(abs(p.x)-LA,abs(p.y)),e=vec2(-LS,LC);
+    float d=length(vec2(e.x*v.y-e.y*v.x<=0.?length(v)-LR:length(v-e*LR),p.z));
+    for(float s=-1.;s<2.;s+=2.){ vec2 u=vec2(LC,LS*s); float h=clamp(dot(p.xy,u),-LL,LL),b=1.-h*h/(LL*LL); d=min(d,length(vec3(p.xy-u*h,p.z-s*.19*b*b))); }
+    return (d-uO.y)*uO.x;
+  }
   // 指数の足し合わせでつなぐ。曲がり具合まで途切れないので、映り込みがつなぎ目で折れない
   float black(vec3 p){
     float d=1e4,s=0.,k=uK*.36,x;
     for(int i=0;i<${N};i++) if(uB[i].w>.002){ x=length(p-uB[i].xyz)-uB[i].w; if(x<d){ s=s*exp((x-d)/k)+1.; d=x; } else s+=exp((d-x)/k); }
     for(int i=0;i<${N - 1};i++) if(uL[i]>.002){ x=cap(p,uB[i].xyz,uB[i+1].xyz,uL[i]); if(x<d){ s=s*exp((x-d)/k)+1.; d=x; } else s+=exp((d-x)/k); }
+    if(uO.y>.004){ x=loop8(p); if(x<d){ s=s*exp((x-d)/k)+1.; d=x; } else s+=exp((d-x)/k); }
     return d-k*log(max(s,1.));
   }
   float yellow(vec3 p){
@@ -63,6 +74,7 @@
     float d=length(p-uY.xy)-uY.w*(1.+.6*uT.w);
     for(int i=0;i<${N};i++) if(uB[i].w>.002) d=min(d,length(p-uB[i].xy)-uB[i].w);
     for(int i=0;i<${N - 1};i++) if(uL[i]>.002) d=min(d,cap(vec3(p,0.),vec3(uB[i].xy,0.),vec3(uB[i+1].xy,0.),uL[i]));
+    if(uO.y>.004){ vec2 e=abs(p-uOc.xy)-vec2(1.36+uO.y,.78+uO.y)*uO.x; d=min(d,max(e.x,e.y)); }
     return d-uK*.9;
   }
   float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
@@ -116,25 +128,35 @@
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const U = {}; ['uRes', 'uB', 'uL', 'uY', 'uT', 'uFlat', 'uDark', 'uK'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+  const U = {}; ['uRes', 'uB', 'uL', 'uY', 'uT', 'uFlat', 'uDark', 'uK', 'uO', 'uOr', 'uOc'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
 
   /* ---------- 形。b=黒い球[x,y,z,半径]、l=つなぎの太さ、y=黄色い点、tail=吹き出しの尾 ---------- */
   const pad = (b, at) => { const r = b.map(x => x.slice()); while (r.length < N) r.push([...(at || b[b.length - 1]).slice(0, 3), 0]); return r; };
   const links = (n, w) => Array.from({ length: N - 1 }, (_, i) => i < n ? w : 0);
   const rnd = i => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
+  // ∞ の上の位置（u=0〜1 で一周）。シェーダーの loop8 と同じ寸法
+  const loopAt = u => {
+    const a = .82, R = .5, S = R / a, C = Math.sqrt(1 - S * S), L = a * C, th = Math.PI / 2 + Math.asin(S), arc = 2 * th * R, len = 4 * L + 2 * arc;
+    let d = (u - Math.floor(u)) * len, x, y, z = 0; const line = (h, s) => { const b = 1 - h * h / (L * L); x = C * h; y = S * h * s; z = s * .19 * b * b; };
+    if (d < 2 * L) line(d - L, 1);
+    else if ((d -= 2 * L) < arc) { const g = th - d / R; x = a + Math.cos(g) * R; y = Math.sin(g) * R; }
+    else if ((d -= arc) < 2 * L) line(L - d, -1);
+    else { d -= 2 * L; const g = Math.PI - th + d / R; x = -a + Math.cos(g) * R; y = Math.sin(g) * R; }
+    return [x * .9872 - y * .15943, x * .15943 + y * .9872, z];
+  };
   const SHAPES = {
     logo: { b: pad([[-1.03, .32, 0, .262], [-.54, -.32, 0, .262], [-.04, .30, 0, .262], [.48, -.32, 0, .262]]), l: links(3, .085), y: [1.06, .37, 0, .29], tail: 1 },
     scatter: { b: [[.62, .52, -.2, .20], [1.02, -.16, 0, .30], [.30, .80, -.4, .09], [1.18, .72, -.3, .12], [.52, -.52, -.1, .13], [.80, -.82, -.3, .19], [-.10, -.74, -.4, .07], [-.60, .84, -.4, .06], [1.30, .30, -.5, .08]], l: links(0), y: [.72, .06, .3, .13], tail: 0 },
     ring: (() => { const p = i => { const a = Math.PI * (.25 - i / 4); return [Math.cos(a) * .74, Math.sin(a) * .74]; };
       return { b: pad([1, 2, 3, 4, 5, 6, 7].map(i => [...p(i), 0, .215])), l: links(6, .075), y: [...p(0), .0, .25], tail: 0 }; })(),
-    wave: { b: Array.from({ length: N }, (_, i) => [-1.2 + i * .27, Math.sin(i * .95) * .30, Math.cos(i * .95) * .3, .125 + i * .009]), l: links(N - 1, .06), y: [1.32, .34, .1, .2], tail: 0 },
+    loop: { b: Array.from({ length: N }, (_, i) => [...loopAt(i / N), .03]), l: links(0), y: [0, 0, 0, .235], tail: 0, tube: .135 },
     mass: { b: [[0, -.1, 0, .46], [-.52, .16, .1, .30], [-.22, .52, -.1, .27], [.46, .30, 0, .31], [.62, -.24, .1, .24], [.16, -.62, 0, .26], [-.44, -.46, .1, .29], [-.80, -.18, -.1, .17], [.20, .66, .1, .17]], l: links(0), y: [.52, .78, .15, .23], tail: 0 },
     spiral: { b: Array.from({ length: N }, (_, i) => { const a = .7 + i * .82, R = .30 + i * .085; return [Math.cos(a) * R, Math.sin(a) * R, -.1 * i, .075 + i * .019]; }), l: links(N - 1, .035), y: [0, 0, .1, .15], tail: 0 },
-    chain: { b: pad([[-1.0, -.38, 0, .37], [-.12, -.02, .05, .37], [.72, .38, 0, .37]]), l: links(2, .1), y: [1.24, .84, .1, .2], tail: 0 },
+    chain: { b: pad([[0, .68, 0, .30], [-.86, -.60, 0, .30], [.86, -.60, 0, .30], [0, .68, 0, .30]]), l: links(3, .07), y: [0, -.16, .1, .24], tail: 0 },
     pyramid: { b: [[-.84, -.66, 0, .24], [-.28, -.66, 0, .24], [.28, -.66, 0, .24], [.84, -.66, 0, .24], [-.56, -.16, 0, .24], [0, -.16, 0, .24], [.56, -.16, 0, .24], [-.28, .34, 0, .24], [.28, .34, 0, .24]], l: links(0), y: [0, .84, 0, .24], tail: 0 },
     bridge: { b: pad([[-.92, -.10, 0, .44], [.92, .10, 0, .44]]), l: links(1, .055), y: [0, 0, .16, .21], tail: 0 },
     bubble: { b: pad([[.1, 0, -.6, 0]]), l: links(0), y: [.1, .05, 0, .74], tail: 1 },
-    climb: { b: Array.from({ length: N }, (_, i) => [-1.3 + i * .245 + i * i * .004, -.74 + i * i * .017, 0, .055 + i * .0155]), l: links(0), y: [1.36, .82, .1, .25], tail: 0 },
+    climb: { b: pad([0, 1, 2, 3].flatMap(i => [[-1.2 + i * .6, -.78 + i * .42, 0, .05], [-.72 + i * .6, -.78 + i * .42, 0, .05]])), l: Array.from({ length: N - 1 }, (_, i) => i % 2 ? 0 : .15), y: [.84, .91, .05, .25], tail: 0 },
     question: { b: pad([[-.44, .38, 0, .13], [-.30, .72, 0, .135], [.04, .86, 0, .14], [.37, .69, 0, .14], [.42, .33, 0, .14], [.16, .06, 0, .135], [.02, -.24, 0, .13]]), l: links(6, .1), y: [.02, -.72, 0, .18], tail: 0 },
     talk: { b: pad([[-.42, .22, -.05, .56], [-.80, -.34, 0, .06]]), l: links(1, .07), y: [.66, -.34, .25, .36], tail: 1 },
     alone: { b: [[-1.1, 0, 0, .2], [-.55, 0, 0, .2], [0, 0, 0, .2], [1.1, 0, 0, .2], [-1.1, -.55, 0, .2], [-.55, -.55, 0, .2], [0, -.55, 0, .2], [.55, -.55, 0, .2], [1.1, -.55, 0, .2]], l: links(0), y: [.55, .62, .2, .2], tail: 0 },
@@ -143,15 +165,15 @@
   };
   // 置き場所 [横(-1左〜1右), 縦(-1下〜1上), 大きさ]。大きさは PC＝高さ基準、スマホ＝幅基準
   const PLACE = {
-    pc: { logo: [.35, .27, .55], scatter: [.1, 0, 1], ring: [.46, 0, .72], wave: [.42, 0, .62], mass: [.48, -.02, .72], spiral: [.60, .06, .66],
-      chain: [.41, .07, .62], pyramid: [.50, .02, .66], bridge: [.52, .50, .48], bubble: [.62, .28, .56], climb: [.57, .43, .40], question: [.60, .24, .60], talk: [.50, .28, .56], alone: [.55, .48, .44] },
-    sp: { logo: [0, .40, .70], scatter: [0, .1, .9], ring: [0, .44, .72], wave: [0, .46, .66], mass: [0, .42, .66], spiral: [0, .50, .72],
+    pc: { logo: [.35, .27, .55], scatter: [.1, 0, 1], ring: [.46, 0, .72], loop: [.44, 0, .57], mass: [.48, -.02, .72], spiral: [.60, .06, .66],
+      chain: [.41, .07, .62], pyramid: [.50, .02, .66], bridge: [.52, .50, .48], bubble: [.62, .28, .56], climb: [.62, .32, .40], question: [.60, .24, .60], talk: [.50, .28, .56], alone: [.55, .48, .44] },
+    sp: { logo: [0, .40, .70], scatter: [-.12, .56, .74], ring: [0, .44, .72], loop: [0, .46, .59], mass: [0, .42, .66], spiral: [0, .50, .72],
       chain: [0, .40, .66], pyramid: [0, .46, .72], bridge: [0, .40, .64], bubble: [.1, .40, .62], climb: [0, .40, .62], question: [.1, .40, .72], talk: [0, .40, .72], alone: [0, .44, .66] }
   };
   let W, H, A, sp;
   const sub = sections[0].classList.contains('page-head'); // 下層ページ
-  const HEAD = { logo: [.52, .44, .42], ring: [.54, .28, .56], wave: [.42, .28, .56], mass: [.54, .28, .56], spiral: [.56, .24, .60], scatter: [.12, .18, .9] };
-  const HALF = { logo: .62, ring: 1, wave: .5, mass: .98, spiral: 1.12, scatter: 1, chain: .95, bridge: .56, bubble: .9, climb: 1, question: 1, talk: .85, alone: .85 }; // 形の縦の半分
+  const HEAD = { logo: [.52, .44, .42], ring: [.54, .28, .56], loop: [.44, .30, .50], mass: [.54, .28, .56], spiral: [.56, .24, .60], scatter: [.12, .18, .9] };
+  const HALF = { logo: .62, ring: 1, loop: .78, mass: .98, spiral: 1.12, scatter: 1, chain: .95, bridge: .56, bubble: .9, climb: 1, question: 1, talk: .85, alone: .85 }; // 形の縦の半分
   let headTop = 0; // 見出しの文字が始まる高さ（スマホで、立体を上の空きに収めるために測る）
   const world = (name, first, sec) => {
     first = first && sub;
@@ -164,7 +186,9 @@
     if (name === 'seat') { // 黄色い点が、最初の空席に収まる
       const e = document.querySelector('.seats i'), b = e.getBoundingClientRect();
       const c = [((b.left + b.width / 2) / W * 2 - 1) * A, 1 - (b.top + b.height / 2) / H * 2, 0];
-      out.b = SHAPES.guide.b.map((_, i) => [c[0] + 2.2 * A + i * .1, c[1], -.5, 0]); out.l = SHAPES.guide.l; out.y = [...c, b.width / H]; out.t = [...c, 0]; out.pin = 1; return out;
+      out.b = SHAPES.guide.b.map((_, i) => [c[0] + 2.2 * A + i * .1, c[1], -.5, 0]); out.l = SHAPES.guide.l; out.y = [...c, b.width / H]; out.t = [...c, 0];
+      const top = e.closest('.gap__pin').getBoundingClientRect().top; out.pin = Math.abs(top) < 1 ? 0 : 1; // 画面に止まっている間は動かさない
+      return out;
     }
     if (name === 'fill') {
       const R = Math.hypot(A, 1) * 1.7;
@@ -179,9 +203,11 @@
       sc = Math.min(sc, room / 2 * .94 / HALF[name]); py += 1 - (top + headTop) / H - PLACE.sp[name][1];
     }
     if (sp && sec && sec.classList.contains('stage')) { hold = Math.max(0, -sec.getBoundingClientRect().top); py += hold / H * 2; } // 縦長画面では、文章と一緒に上へ流す
+    if (name === 'loop') s.y = [...loopAt((performance.now() - t0) / 7000), .235]; // 7秒で一周
     const cx = px * A, tr = p => [cx + p[0] * sc, py + p[1] * sc, p[2] * sc];
     out.b = s.b.map(q => [...tr(q), q[3] * sc]); out.l = s.l.map(w => w * sc);
     out.y = [...tr(s.y), s.y[3] * sc]; out.t = [...tr([s.y[0] - .27 * s.y[3] / .29, s.y[1] - .345 * s.y[3] / .29, s.y[2]]), s.tail];
+    if (s.tube) out.o = [cx, py, sc, s.tube];
     out.c = [cx, py, 0]; out.rot = 1; if (name === 'logo' || first || hold) out.pin = 1;
     return out;
   };
@@ -189,6 +215,7 @@
   const mixAll = (a, b, t, u) => ({
     b: a.b.map((q, i) => lerpA(q, b.b[i], smooth(clamp(u * 1.3 - i * .0375, 0, 1)))), l: lerpA(a.l, b.l, t * t),
     y: lerpA(a.y, b.y, t), t: lerpA(a.t, b.t, t), flat: mix(a.flat, b.flat, clamp(t * 2.4 - 1, 0, 1)), c: a.c && b.c ? lerpA(a.c, b.c, t) : (a.c || b.c),
+    o: a.o && b.o ? lerpA(a.o, b.o, t) : a.o ? [...a.o.slice(0, 3), a.o[3] * (1 - t)] : b.o ? [...b.o.slice(0, 3), b.o[3] * t] : null,
     rot: mix(a.rot, b.rot, t), pin: mix(a.pin, b.pin, t) });
   const blend = (a, b, u) => u <= 0 ? a : u >= 1 ? b : mixAll(a, b, smooth(u), u);
 
@@ -216,9 +243,9 @@
   // 止まった状態から動き出し、一度だけ軽く行き過ぎて収まるばね（t は秒）
   const spring = (t, w = 5.2, z = .62) => { if (t <= 0) return 0; const d = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * t); return 1 - e * (Math.cos(d * t) + z * w / d * Math.sin(d * t)); };
   // 形を一列の数にして、まとめて追従させる
-  const LI = N * 4, YE = LI + N - 1, TA = YE + 4, FL = TA + 4, ROT = FL + 1, C = ROT + 1;
+  const LI = N * 4, YE = LI + N - 1, TA = YE + 4, FL = TA + 4, ROT = FL + 1, C = ROT + 1, O = C + 3;
   const isY = Array.from({ length: TA + 4 }, (_, i) => i < LI ? i % 4 === 1 : i === YE + 1 || i === TA + 1);
-  const pack = s => [...s.b.flat(), ...s.l, ...s.y, ...s.t, s.flat, s.rot, ...(s.c || (cur ? cur.slice(C, C + 3) : [0, 0, 0]))];
+  const pack = s => [...s.b.flat(), ...s.l, ...s.y, ...s.t, s.flat, s.rot, ...(s.c || (cur ? cur.slice(C, C + 3) : [0, 0, 0])), ...(s.o || (cur ? [...cur.slice(O, O + 3), 0] : [0, 0, .5, 0]))];
   let vel = null, lastY = scrollY;
   const B = new Float32Array(N * 4), Lk = new Float32Array(N - 1);
   // 30コマごとに平均を取り、遅ければ解像度を一段下げる。下げても速くならないなら原因は描画ではないので元に戻してやめる
@@ -262,8 +289,9 @@
       const p = s.pin, w = T < 3.6 ? mix(38, 11, smooth(clamp(T - 2.4, 0, 1))) : 11, h = dt / 1000, e = Math.exp(-w * h);
       if (cur[ROT] < .03) for (let i = 0; i < 3; i++) { cur[C + i] = goal[C + i]; vel[C + i] = 0; }
       for (let i = 0; i < goal.length; i++) {
-        if (i < TA + 3 && isY[i] || i === C + 1) cur[i] += dy * p; // 本文と一緒に動く分は遅らせない
-        const x = cur[i] - goal[i], k = (vel[i] + w * x) * h;
+        if (i < TA + 3 && isY[i] || i === C + 1 || i === O + 1) cur[i] += dy * p; // 本文と一緒に動く分は遅らせない
+        if (i >= O && i < O + 3 && cur[O + 3] < .004) { cur[i] = goal[i]; vel[i] = 0; continue; } // 見えないうちに置き場所を合わせる
+      const x = cur[i] - goal[i], k = (vel[i] + w * x) * h;
         vel[i] = (vel[i] - w * k) * e; cur[i] = goal[i] + (x + k) * e;
       }
     }
@@ -289,7 +317,9 @@
     gl.uniform4fv(U.uB, B); gl.uniform1fv(U.uL, Lk);
     gl.uniform4f(U.uY, yp[0], yp[1], yp[2], yr);
     gl.uniform4f(U.uT, yp[0] + cur[TA] - cur[YE], yp[1] + cur[TA + 1] - cur[YE + 1], yp[2] + cur[TA + 2] - cur[YE + 2], clamp(cur[TA + 3], 0, 1));
-    gl.uniform1f(U.uFlat, still); gl.uniform1f(U.uDark, dark); gl.uniform1f(U.uK, clamp(maxR * .5, .02, .13));
+    { const X = cur[O] - c[0], Y = cur[O + 1] - c[1], Z = -X * sy;
+      gl.uniform3f(U.uOc, c[0] + X * cy, c[1] + Y * cx - Z * sx, Y * sx + Z * cx); gl.uniform4f(U.uO, Math.max(cur[O + 2], .01), Math.max(cur[O + 3], 0), 0, 0); gl.uniform4f(U.uOr, cy, sy, cx, sx); }
+    gl.uniform1f(U.uFlat, still); gl.uniform1f(U.uDark, dark); gl.uniform1f(U.uK, clamp(Math.max(maxR * .5, cur[O + 3] * cur[O + 2]), .02, .13));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   document.documentElement.classList.add('has-dot');
