@@ -267,9 +267,9 @@
     // 区画の位置から、いまの形を決める
     let s = world(sections[0].dataset.form, true);
     for (let i = 1; i < sections.length; i++) {
-      const top = sections[i].getBoundingClientRect().top;
+      const top = (sections[i].closest('.gap__pin') || sections[i]).getBoundingClientRect().top; // 止まる場面は、止まるまでに形が決まるように
       if (top > H) break;
-      const fm = sections[i].dataset.form, from = fm === 'fill' ? .75 : fm === 'seat' ? .62 : fm === 'scatter' ? .8 : .95, len = fm === 'fill' ? .7 : fm === 'seat' ? .4 : .8;
+      const fm = sections[i].dataset.form, from = fm === 'fill' ? .75 : fm === 'seat' ? .75 : fm === 'scatter' ? .8 : .95, len = fm === 'fill' ? .7 : fm === 'seat' ? .65 : .8;
       s = blend(s, world(sections[i].dataset.form, false, sections[i]), clamp((H * from - top) / (H * len), 0, 1));
     }
     // 開幕：黄色い点が落ちてきて、そこから黒い球が生まれ、ロゴになる
