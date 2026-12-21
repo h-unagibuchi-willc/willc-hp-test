@@ -1,7 +1,7 @@
 /* dot.js — コンセプト「一つの点が、社会を動かす」の主役。
    ロゴの球と黄色い点を WebGL2 で立体に描き、区画ごとに形を変える。
    HTML 側： <section data-form="logo" data-theme="light">
-   形（data-form）：logo / scatter / seat / ring / loop（続く＝∞。黄色い点が走り続ける）/ mass / guide / spiral / fill
+   形（data-form）：logo / scatter / seat / ring / loop（続く＝∞。黄色い点が走り続ける）/ work（働く。黄色い点の人がパソコンに向かう）/ guide / spiral / fill
    下層ページ用：chain（3事業）/ pyramid（バリュー）/ bridge（顧客と自社）/ bubble（発信）/ climb（成長）/ question（質問）/ talk（対話）/ alone（404）
    最初の区画が .page-head のときは、見出しと一緒に上へ流れる
    色（data-theme）：light / dark / yellow（body[data-theme] に反映し、CSS が背景と文字色を変える）
@@ -32,7 +32,7 @@
   if (!gl) return fallback();
 
   /* ---------- 描画 ---------- */
-  const N = 9;
+  const N = 10;
   const VS = `#version 300 es
   in vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
   const FS = `#version 300 es
@@ -150,8 +150,10 @@
     ring: (() => { const p = i => { const a = Math.PI * (.25 - i / 4); return [Math.cos(a) * .74, Math.sin(a) * .74]; };
       return { b: pad([1, 2, 3, 4, 5, 6, 7].map(i => [...p(i), 0, .215])), l: links(6, .075), y: [...p(0), .0, .25], tail: 0 }; })(),
     loop: { b: Array.from({ length: N }, (_, i) => [...loopAt(i / N), .03]), l: links(0), y: [0, 0, 0, .235], tail: 0, tube: .135 },
-    mass: { b: [[0, -.1, 0, .46], [-.52, .16, .1, .30], [-.22, .52, -.1, .27], [.46, .30, 0, .31], [.62, -.24, .1, .24], [.16, -.62, 0, .26], [-.44, -.46, .1, .29], [-.80, -.18, -.1, .17], [.20, .66, .1, .17]], l: links(0), y: [.52, .78, .15, .23], tail: 0 },
-    spiral: { b: Array.from({ length: N }, (_, i) => { const a = .7 + i * .82, R = .30 + i * .085; return [Math.cos(a) * R, Math.sin(a) * R, -.1 * i, .075 + i * .019]; }), l: links(N - 1, .035), y: [0, 0, .1, .15], tail: 0 },
+    // 働く：黄色い点が頭。腰–肩–ひじ–手、パソコンの台–画面、机
+    work: { b: [[-.80, -.52, 0, .28], [-.68, .02, 0, .25], [-.32, -.30, .1, .09], [.12, -.10, .1, .105], [.12, -.32, 0, .05], [.64, -.32, 0, .05], [.86, .32, 0, .05], [-.12, -.53, 0, .08], [1.06, -.53, 0, .08], [1.06, -.92, 0, .08]],
+      l: [.255, .09, .085, 0, .05, .05, 0, .08, .08], y: [-.55, .60, 0, .29], tail: 0, k: .22 }, // k＝溶け合う度合い
+    spiral: { b: Array.from({ length: 9 }, (_, i) => { const a = .7 + i * .82, R = .30 + i * .085; return [Math.cos(a) * R, Math.sin(a) * R, -.1 * i, .075 + i * .019]; }), l: links(8, .035), y: [0, 0, .1, .15], tail: 0 },
     chain: { b: pad([[0, .68, 0, .30], [-.86, -.60, 0, .30], [.86, -.60, 0, .30], [0, .68, 0, .30]]), l: links(3, .07), y: [0, -.16, .1, .24], tail: 0 },
     pyramid: { b: [[-.84, -.66, 0, .24], [-.28, -.66, 0, .24], [.28, -.66, 0, .24], [.84, -.66, 0, .24], [-.56, -.16, 0, .24], [0, -.16, 0, .24], [.56, -.16, 0, .24], [-.28, .34, 0, .24], [.28, .34, 0, .24]], l: links(0), y: [0, .84, 0, .24], tail: 0 },
     bridge: { b: pad([[-.92, -.10, 0, .44], [.92, .10, 0, .44]]), l: links(1, .055), y: [0, 0, .16, .21], tail: 0 },
@@ -163,21 +165,22 @@
     guide: { b: pad([[0, 0, 0, 0]]), l: links(0), y: [0, 0, 0, .05], tail: 0 },
     fill: { b: pad([[0, 0, -4, 0]]), l: links(0), y: [0, 0, 0, 1], tail: 0 }
   };
+  Object.values(SHAPES).forEach(s => { s.b = pad(s.b); while (s.l.length < N - 1) s.l.push(0); });
   // 置き場所 [横(-1左〜1右), 縦(-1下〜1上), 大きさ]。大きさは PC＝高さ基準、スマホ＝幅基準
   const PLACE = {
-    pc: { logo: [.35, .27, .55], scatter: [.1, 0, 1], ring: [.46, 0, .72], loop: [.44, 0, .57], mass: [.48, -.02, .72], spiral: [.60, .06, .66],
+    pc: { logo: [.35, .27, .55], scatter: [.1, 0, 1], ring: [.46, 0, .72], loop: [.44, 0, .57], work: [.46, -.02, .66], spiral: [.60, .06, .66],
       chain: [.41, .07, .62], pyramid: [.50, .02, .66], bridge: [.52, .50, .48], bubble: [.62, .28, .56], climb: [.62, .32, .40], question: [.60, .24, .60], talk: [.50, .28, .56], alone: [.55, .48, .44] },
-    sp: { logo: [0, .40, .70], scatter: [-.12, .56, .74], ring: [0, .44, .72], loop: [0, .46, .59], mass: [0, .42, .66], spiral: [0, .50, .72],
+    sp: { logo: [0, .40, .70], scatter: [-.12, .56, .74], ring: [0, .44, .72], loop: [0, .46, .59], work: [-.04, .49, .62], spiral: [0, .50, .72],
       chain: [0, .40, .66], pyramid: [0, .46, .72], bridge: [0, .40, .64], bubble: [.1, .40, .62], climb: [0, .40, .62], question: [.1, .40, .72], talk: [0, .40, .72], alone: [0, .44, .66] }
   };
   let W, H, A, sp;
   const sub = sections[0].classList.contains('page-head'); // 下層ページ
-  const HEAD = { logo: [.52, .44, .42], ring: [.54, .28, .56], loop: [.44, .30, .50], mass: [.54, .28, .56], spiral: [.56, .24, .60], scatter: [.12, .18, .9] };
-  const HALF = { logo: .62, ring: 1, loop: .78, mass: .98, spiral: 1.12, scatter: 1, chain: .95, bridge: .56, bubble: .9, climb: 1, question: 1, talk: .85, alone: .85 }; // 形の縦の半分
+  const HEAD = { logo: [.52, .44, .42], ring: [.54, .28, .56], loop: [.44, .30, .50], work: [.58, .30, .48], spiral: [.56, .24, .60], scatter: [.12, .18, .9] };
+  const HALF = { logo: .62, ring: 1, loop: .78, work: .93, spiral: 1.12, scatter: 1, chain: .95, bridge: .56, bubble: .9, climb: 1, question: 1, talk: .85, alone: .85 }; // 形の縦の半分
   let headTop = 0; // 見出しの文字が始まる高さ（スマホで、立体を上の空きに収めるために測る）
   const world = (name, first, sec) => {
     first = first && sub;
-    const s = SHAPES[name], out = { b: [], l: [], y: null, t: null, flat: 0, rot: 0, pin: 0 };
+    const s = SHAPES[name], out = { b: [], l: [], y: null, t: null, flat: 0, rot: 0, pin: 0, k: SHAPES[name] && SHAPES[name].k || 1 };
     if (name === 'guide') { // 読み進んだ位置を示す小さな点
       const max = document.documentElement.scrollHeight - innerHeight, pg = max > 0 ? scrollY / max : 0;
       const c = [A - (sp ? .05 : .075), .72 - pg * 1.44, 0];
@@ -204,8 +207,14 @@
     }
     if (sp && sec && sec.classList.contains('stage')) { hold = Math.max(0, -sec.getBoundingClientRect().top); py += hold / H * 2; } // 縦長画面では、文章と一緒に上へ流す
     if (name === 'loop') s.y = [...loopAt((performance.now() - t0) / 7000), .235]; // 7秒で一周
+    let sb = s.b;
+    if (name === 'work') { // 打つ、少し考える、また打つ
+      const w = (performance.now() - t0) / 1000, on = clamp(Math.sin(w * .9) * 3 + 1.6, 0, 1), k = Math.sin(w * 13) * .06 * on;
+      sb = s.b.map(q => q.slice()); sb[3][1] += k; sb[3][0] += Math.sin(w * 2.1) * .05 * on; sb[2][1] += k * .3;
+      s.y = [-.55 + .03 * on, .65 - .03 * on + Math.sin(w * 1.8) * .012, 0, .29];
+    }
     const cx = px * A, tr = p => [cx + p[0] * sc, py + p[1] * sc, p[2] * sc];
-    out.b = s.b.map(q => [...tr(q), q[3] * sc]); out.l = s.l.map(w => w * sc);
+    out.b = sb.map(q => [...tr(q), q[3] * sc]); out.l = s.l.map(w => w * sc);
     out.y = [...tr(s.y), s.y[3] * sc]; out.t = [...tr([s.y[0] - .27 * s.y[3] / .29, s.y[1] - .345 * s.y[3] / .29, s.y[2]]), s.tail];
     if (s.tube) out.o = [cx, py, sc, s.tube];
     out.c = [cx, py, 0]; out.rot = 1; if (name === 'logo' || first || hold) out.pin = 1;
@@ -213,10 +222,10 @@
   };
   const lerpA = (a, b, t) => a.map((x, i) => mix(x, b[i], t));
   const mixAll = (a, b, t, u) => ({
-    b: a.b.map((q, i) => lerpA(q, b.b[i], smooth(clamp(u * 1.3 - i * .0375, 0, 1)))), l: lerpA(a.l, b.l, t * t),
+    b: a.b.map((q, i) => lerpA(q, b.b[i], smooth(clamp(u * 1.3 - i * .033, 0, 1)))), l: lerpA(a.l, b.l, t * t),
     y: lerpA(a.y, b.y, t), t: lerpA(a.t, b.t, t), flat: mix(a.flat, b.flat, clamp(t * 2.4 - 1, 0, 1)), c: a.c && b.c ? lerpA(a.c, b.c, t) : (a.c || b.c),
     o: a.o && b.o ? lerpA(a.o, b.o, t) : a.o ? [...a.o.slice(0, 3), a.o[3] * (1 - t)] : b.o ? [...b.o.slice(0, 3), b.o[3] * t] : null,
-    rot: mix(a.rot, b.rot, t), pin: mix(a.pin, b.pin, t) });
+    k: mix(a.k, b.k, t), rot: mix(a.rot, b.rot, t), pin: mix(a.pin, b.pin, t) });
   const blend = (a, b, u) => u <= 0 ? a : u >= 1 ? b : mixAll(a, b, smooth(u), u);
 
   /* ---------- 大きさ。重い端末では自動で解像度を下げる ---------- */
@@ -243,9 +252,9 @@
   // 止まった状態から動き出し、一度だけ軽く行き過ぎて収まるばね（t は秒）
   const spring = (t, w = 5.2, z = .62) => { if (t <= 0) return 0; const d = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * t); return 1 - e * (Math.cos(d * t) + z * w / d * Math.sin(d * t)); };
   // 形を一列の数にして、まとめて追従させる
-  const LI = N * 4, YE = LI + N - 1, TA = YE + 4, FL = TA + 4, ROT = FL + 1, C = ROT + 1, O = C + 3;
+  const LI = N * 4, YE = LI + N - 1, TA = YE + 4, FL = TA + 4, ROT = FL + 1, C = ROT + 1, O = C + 3, K = O + 4;
   const isY = Array.from({ length: TA + 4 }, (_, i) => i < LI ? i % 4 === 1 : i === YE + 1 || i === TA + 1);
-  const pack = s => [...s.b.flat(), ...s.l, ...s.y, ...s.t, s.flat, s.rot, ...(s.c || (cur ? cur.slice(C, C + 3) : [0, 0, 0])), ...(s.o || (cur ? [...cur.slice(O, O + 3), 0] : [0, 0, .5, 0]))];
+  const pack = s => [...s.b.flat(), ...s.l, ...s.y, ...s.t, s.flat, s.rot, ...(s.c || (cur ? cur.slice(C, C + 3) : [0, 0, 0])), ...(s.o || (cur ? [...cur.slice(O, O + 3), 0] : [0, 0, .5, 0])), s.k];
   let vel = null, lastY = scrollY;
   const B = new Float32Array(N * 4), Lk = new Float32Array(N - 1);
   // 30コマごとに平均を取り、遅ければ解像度を一段下げる。下げても速くならないなら原因は描画ではないので元に戻してやめる
@@ -319,7 +328,7 @@
     gl.uniform4f(U.uT, yp[0] + cur[TA] - cur[YE], yp[1] + cur[TA + 1] - cur[YE + 1], yp[2] + cur[TA + 2] - cur[YE + 2], clamp(cur[TA + 3], 0, 1));
     { const X = cur[O] - c[0], Y = cur[O + 1] - c[1], Z = -X * sy;
       gl.uniform3f(U.uOc, c[0] + X * cy, c[1] + Y * cx - Z * sx, Y * sx + Z * cx); gl.uniform4f(U.uO, Math.max(cur[O + 2], .01), Math.max(cur[O + 3], 0), 0, 0); gl.uniform4f(U.uOr, cy, sy, cx, sx); }
-    gl.uniform1f(U.uFlat, still); gl.uniform1f(U.uDark, dark); gl.uniform1f(U.uK, clamp(Math.max(maxR * .5, cur[O + 3] * cur[O + 2]), .02, .13));
+    gl.uniform1f(U.uFlat, still); gl.uniform1f(U.uDark, dark); gl.uniform1f(U.uK, clamp(Math.max(maxR * .5, cur[O + 3] * cur[O + 2]), .02, .13) * cur[K]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   document.documentElement.classList.add('has-dot');
