@@ -78,7 +78,6 @@
     return d-uK*.9;
   }
   float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
-  float box(vec2 q,vec2 c,vec2 s,float b){ vec2 d=abs(q-c)-s; return (1.-smoothstep(-b,b,d.x))*(1.-smoothstep(-b,b,d.y)); }
   void main(){
     vec2 p=(gl_FragCoord.xy*2.-uRes)/uRes.y; float px=2./uRes.y;
     if(bound(p)>px*2.){ o=vec4(0.); return; }
@@ -93,27 +92,22 @@
     if(a<=0.){ o=vec4(0.); return; }
     vec3 q=vec3(p,2.6-mt); vec2 e=vec2(1.,-1.)*max(px*.8,.0022);
     vec3 n=normalize(e.xyy*map(q+e.xyy)+e.yyx*map(q+e.yyx)+e.yxy*map(q+e.yxy)+e.xxx*map(q+e.xxx));
-    vec3 r=reflect(vec3(0.,0.,-1.),n); float f=pow(1.-clamp(n.z,0.,1.),4.);
+    float f=pow(1.-clamp(n.z,0.,1.),4.);
     vec3 Y=vec3(1.,.8824,0.),c,cy,cb;
     vec3 L=normalize(vec3(-.45,.8,.55));
     float isB=smoothstep(-px,px,yellow(q)-black(q)); // 触れ合う境目もなじませる
     if(isB<1.){
       float w=.5+.5*dot(n,L);
       cy=Y*(.80+.24*w); cy=mix(cy,vec3(1.,.72,0.),.35*(1.-w)*(1.-w));
-      float sp=max(dot(r,L),0.);
-      cy=mix(cy,vec3(1.,.965,.70),.72*pow(sp,26.)+.20*pow(sp,7.)); // 足し算だと緑がかるので、温かい白へ寄せる
       cy=mix(cy,Y,uFlat); c=cy;
     }
     if(isB>0.){
-      // 撮影スタジオの大きな布越しの光が写り込む、濡れた黒。光の縁も中もなだらかに
-      vec2 s=r.xy/(1.+max(r.z,0.));
-      float top=box(s,vec2(-.28,.60),vec2(.30,.17),.09)*(.50+.50*smoothstep(.38,.80,s.y));
-      float lit=top*1.05+box(s,vec2(-.2,.5),vec2(.35,.2),.5)*.10+box(s,vec2(.70,.05),vec2(.04,.34),.08)*.46+box(s,vec2(-.2,-.74),vec2(.36,.03),.14)*.17;
-      cb=vec3(.026)+lit*mix(.70,1.,f)+f*mix(.12,.42,uDark);
-      cb+=vec3(.055)*pow(.5+.5*n.y,2.);
+      // つや消しの黒。映り込みは入れず、上からのやわらかい明暗だけで丸みを出す
+      float w=.5+.5*dot(n,L);
+      cb=vec3(mix(.030,.085,uDark))+vec3(mix(.115,.15,uDark))*w*w+f*mix(.03,.20,uDark);
       vec3 ty=uY.xyz-q; float ly=length(ty); // 黄色い点の光を拾う
       float g=pow(max(dot(n,ty/ly),0.),2.)*smoothstep(1.3,.0,ly-uY.w)*smoothstep(.0,.06,uY.w);
-      cb+=Y*g*.55; c=isB<1.?mix(cy,cb,isB):cb;
+      cb+=Y*g*.30; c=isB<1.?mix(cy,cb,isB):cb;
     }
     c+=(grain(gl_FragCoord.xy)-.5)/255.; // 色の段差（縞）を消す
     o=vec4(clamp(c,0.,1.)*a,a);
@@ -169,7 +163,7 @@
   // 置き場所 [横(-1左〜1右), 縦(-1下〜1上), 大きさ]。大きさは PC＝高さ基準、スマホ＝幅基準
   const PLACE = {
     pc: { logo: [.35, .27, .55], scatter: [.1, 0, 1], ring: [.46, 0, .72], loop: [.44, 0, .57], work: [.46, -.02, .66], spiral: [.60, .06, .66],
-      chain: [.41, .07, .62], pyramid: [.50, .02, .66], bridge: [.52, .50, .48], bubble: [.62, .28, .56], climb: [.62, .32, .40], question: [.60, .24, .60], talk: [.50, .28, .56], alone: [.55, .48, .44] },
+      chain: [0.46, 0.07, 0.55], pyramid: [.50, .02, .66], bridge: [.52, .50, .48], bubble: [.62, .28, .56], climb: [.62, .32, .40], question: [.60, .24, .60], talk: [.50, .28, .56], alone: [.55, .48, .44] },
     sp: { logo: [0, .40, .70], scatter: [-.12, .56, .74], ring: [0, .44, .72], loop: [0, .46, .59], work: [-.04, .49, .62], spiral: [0, .50, .72],
       chain: [0, .40, .66], pyramid: [0, .46, .72], bridge: [0, .40, .64], bubble: [.1, .40, .62], climb: [0, .40, .62], question: [.1, .40, .72], talk: [0, .40, .72], alone: [0, .44, .66] }
   };
