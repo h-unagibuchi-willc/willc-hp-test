@@ -50,8 +50,43 @@ main h3, .qa h2, .article h2 { word-break: normal; word-break: auto-phrase; line
 .loop li { display: grid; grid-template-columns: 2.6em 1fr; align-items: baseline; padding-block: 14px; border-bottom: 1px solid var(--ln); font-weight: 700; }
 .loop li::before { counter-increment: l; content: counter(l); font: 500 .875rem "DM Mono", monospace; color: var(--sub); }
 .loop small { grid-column: 2; font-weight: 400; color: var(--sub); line-height: 1.7; }
-.val { display: grid; gap: clamp(40px, 7vh, 72px); margin-top: 56px; }
-.val h3 { font-size: clamp(1.5rem, 1rem + 1.9vw, 2.6rem); } .val p { margin-top: .7em; max-width: 34em; }
+/* 主体性ピラミッド。文章の行と、立体の段（js/dot.js の pyramid）の高さをそろえ、線で結ぶ */
+.pyr { padding-block: 18vh; }
+.pyr__head > p:last-child { margin-top: 16px; }
+.pyr__list { display: grid; gap: 48px; margin-top: 48px; list-style: none; padding: 0; }
+.pyr__list h3 { font-size: clamp(1.25rem, .8rem + 1.35vw, 2.1rem); line-height: 1.35; white-space: nowrap; }
+.pyr__p p { margin-top: .5em; line-height: 1.8; text-wrap: pretty; }
+.pyr__row { display: flex; justify-content: center; gap: 6px; width: 132px; }
+.pyr__row b { width: 40px; aspect-ratio: 1; border-radius: 50%; background: #3a3a3a; }
+.pyr__list li:first-child .pyr__row b { background: #ffe100; }
+.no-dot .pyr__list { gap: 24px; } .no-dot .pyr__list li { display: grid; grid-template-columns: 132px 1fr; gap: 28px; align-items: center; }
+.has-dot .pyr__row { display: none; }
+@media (min-height: 560px) {
+  .has-dot .pyr { height: 340vh; padding-block: 0; }
+  .has-dot .pyr > .wrap { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; grid-template-rows: auto 1fr; padding-top: clamp(76px, 11vh, 120px); padding-bottom: 3vh; }
+  .has-dot .pyr__list li { opacity: .26; transition: opacity .6s; } .has-dot .pyr__list li.on { opacity: 1; }
+}
+@media (min-width: 768px) and (min-aspect-ratio: 1/1) {
+  .pyr__art { display: none; }
+  .has-dot .pyr__list { margin: 0; gap: 0; align-content: center; grid-auto-rows: clamp(118px, min(13.4vw, (100svh - 270px) / 3), 230px); width: min(36vw, 600px); }
+  .has-dot .pyr__list li { position: relative; display: grid; align-items: center; }
+  .has-dot .pyr__list li::after { content: ""; position: absolute; left: calc(100% + 14px); top: 50%; width: calc(var(--line, 0px) - 14px); height: 2px; margin-top: -1px; background: #6b6b6b; transform: scaleX(0); transform-origin: 0 50%; transition: transform .8s cubic-bezier(.2, .8, .2, 1) .1s, background .5s; }
+  .has-dot .pyr__list li.on::after { transform: none; } .has-dot .pyr__list li.now::after { background: #ffe100; }
+}
+@media (max-width: 767px), (max-aspect-ratio: 1/1) {
+  .has-dot .pyr__art { height: 40vh; }
+  .has-dot .pyr__list { gap: 14px; margin-top: 20px; }
+  .has-dot .pyr__list li { display: grid; grid-template-columns: 46px 1fr; gap: 12px; }
+  .has-dot .pyr__row { display: flex; width: 46px; gap: 4px; height: calc(1.35 * clamp(1.25rem, .8rem + 1.35vw, 2.1rem)); align-items: center; } .has-dot .pyr__row b { width: 11px; background: #8a8a8a; transition: background .5s; }
+  .has-dot .pyr__list li:first-child:not(.now) .pyr__row b { background: #8a8a8a; } .has-dot .pyr__list li.now .pyr__row b { background: #ffe100; }
+}
+@media (min-height: 560px) and (max-width: 767px), (min-height: 560px) and (max-aspect-ratio: 1/1) {
+  .has-dot .pyr > .wrap { grid-template-rows: auto minmax(0, 1fr) auto; padding-top: 72px; padding-bottom: 92px; } .has-dot .pyr__art { height: auto; margin-top: 14px; }
+  .pyr__head > p:last-child { margin-top: 8px; font-size: var(--fs-sm); line-height: 1.7; } .pyr .stage__h { margin-top: 8px; } .pyr__p p { font-size: var(--fs-sm); line-height: 1.7; }
+  /* 開くのは、いま積んだ段の説明だけ */
+  .has-dot .pyr__p { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .6s cubic-bezier(.2, .8, .2, 1); } .has-dot .pyr__p p { overflow: hidden; min-height: 0; margin: 0; }
+  .has-dot .now .pyr__p { grid-template-rows: 1fr; }
+}
 .road { display: grid; gap: 40px; margin-top: 56px; }
 .road > li { border-top: 1.5px solid var(--fg); padding-top: 22px; } .road h3 { font-size: var(--fs-xl); margin-bottom: 14px; }
 .road dl { display: grid; gap: 14px; } .road dt { font-weight: 700; } .road dd { color: var(--sub); }
@@ -164,3 +199,5 @@ main h3, .qa h2, .article h2 { word-break: normal; word-break: auto-phrase; line
 }
 @media (max-width: 767px) { .pick button { font-size: .9375rem; padding: 14px; } .page-head__lead { font-size: var(--fs-sm); } }
 .nw { white-space: nowrap; }
+@media (min-width: 768px) and (max-width: 1199px) and (min-aspect-ratio: 1/1) { .pyr__p p { font-size: var(--fs-sm); line-height: 1.7; } }
+@media (max-width: 767px) { .no-dot .pyr__list li { grid-template-columns: 74px minmax(0, 1fr); gap: 16px; } .no-dot .pyr__row { width: 74px; gap: 4px; } .no-dot .pyr__row b { width: 22px; } }

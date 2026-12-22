@@ -38,7 +38,7 @@
   const FS = `#version 300 es
   precision highp float;
   uniform vec2 uRes; uniform vec4 uB[${N}]; uniform float uL[${N - 1}];
-  uniform vec4 uY; uniform vec4 uT; uniform float uFlat, uDark, uK; uniform vec4 uO, uOr; uniform vec3 uOc;
+  uniform vec4 uY; uniform vec4 uT; uniform float uFlat, uDark, uK; uniform vec4 uO, uOr; uniform vec3 uOc; uniform float uG[${N}];
   out vec4 o;
   float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*h*k*.16667; }
   float cap(vec3 p,vec3 a,vec3 b,float r){ vec3 pa=p-a,ba=b-a; float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.,1.); return length(pa-ba*h)-r; }
@@ -107,7 +107,9 @@
       cb=vec3(mix(.030,.085,uDark))+vec3(mix(.115,.15,uDark))*w*w+f*mix(.03,.20,uDark);
       vec3 ty=uY.xyz-q; float ly=length(ty); // 黄色い点の光を拾う
       float g=pow(max(dot(n,ty/ly),0.),2.)*smoothstep(1.3,.0,ly-uY.w)*smoothstep(.0,.06,uY.w);
-      cb+=Y*g*.30; c=isB<1.?mix(cy,cb,isB):cb;
+      cb+=Y*g*.30;
+      float gl=0.; for(int i=0;i<${N};i++) if(uG[i]>.002&&uB[i].w>.002) gl=max(gl,uG[i]*(1.-smoothstep(0.,uB[i].w*.22,length(q-uB[i].xyz)-uB[i].w))); // いま積んだ段を黄色く灯す
+      if(gl>0.){ vec3 yb=Y*(.80+.24*w); yb=mix(yb,vec3(1.,.72,0.),.35*(1.-w)*(1.-w)); cb=mix(cb,yb,gl); } c=isB<1.?mix(cy,cb,isB):cb;
     }
     c+=(grain(gl_FragCoord.xy)-.5)/255.; // 色の段差（縞）を消す
     o=vec4(clamp(c,0.,1.)*a,a);
@@ -122,7 +124,7 @@
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const U = {}; ['uRes', 'uB', 'uL', 'uY', 'uT', 'uFlat', 'uDark', 'uK', 'uO', 'uOr', 'uOc'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+  const U = {}; ['uRes', 'uB', 'uL', 'uY', 'uT', 'uFlat', 'uDark', 'uK', 'uO', 'uOr', 'uOc', 'uG'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
 
   /* ---------- 形。b=黒い球[x,y,z,半径]、l=つなぎの太さ、y=黄色い点、tail=吹き出しの尾 ---------- */
   const pad = (b, at) => { const r = b.map(x => x.slice()); while (r.length < N) r.push([...(at || b[b.length - 1]).slice(0, 3), 0]); return r; };
@@ -149,7 +151,7 @@
       l: [.255, .09, .085, 0, .05, .05, 0, .08, .08], y: [-.55, .60, 0, .29], tail: 0, k: .22 }, // k＝溶け合う度合い
     spiral: { b: Array.from({ length: 9 }, (_, i) => { const a = .7 + i * .82, R = .30 + i * .085; return [Math.cos(a) * R, Math.sin(a) * R, -.1 * i, .075 + i * .019]; }), l: links(8, .035), y: [0, 0, .1, .15], tail: 0 },
     chain: { b: pad([[0, .68, 0, .30], [-.86, -.60, 0, .30], [.86, -.60, 0, .30], [0, .68, 0, .30]]), l: links(3, .07), y: [0, -.16, .1, .24], tail: 0 },
-    pyramid: { b: [[-.84, -.66, 0, .24], [-.28, -.66, 0, .24], [.28, -.66, 0, .24], [.84, -.66, 0, .24], [-.56, -.16, 0, .24], [0, -.16, 0, .24], [.56, -.16, 0, .24], [-.28, .34, 0, .24], [.28, .34, 0, .24]], l: links(0), y: [0, .84, 0, .24], tail: 0 },
+    pyramid: { b: pad([[-.56, -.5, 0, .24], [0, -.5, 0, .24], [.56, -.5, 0, .24], [-.28, 0, 0, .24], [.28, 0, 0, .24]]), l: links(0), y: [0, .5, 0, .24], tail: 0 }, // 3段。段の間隔は .5
     bridge: { b: pad([[-.92, -.10, 0, .44], [.92, .10, 0, .44]]), l: links(1, .055), y: [0, 0, .16, .21], tail: 0 },
     bubble: { b: pad([[.1, 0, -.6, 0]]), l: links(0), y: [.1, .05, 0, .74], tail: 1 },
     climb: { b: pad([0, 1, 2, 3].flatMap(i => [[-1.2 + i * .6, -.78 + i * .42, 0, .05], [-.72 + i * .6, -.78 + i * .42, 0, .05]])), l: Array.from({ length: N - 1 }, (_, i) => i % 2 ? 0 : .15), y: [.84, .91, .05, .25], tail: 0 },
@@ -163,15 +165,35 @@
   // 置き場所 [横(-1左〜1右), 縦(-1下〜1上), 大きさ]。大きさは PC＝高さ基準、スマホ＝幅基準
   const PLACE = {
     pc: { logo: [.35, .27, .55], scatter: [.1, 0, 1], ring: [.46, 0, .72], loop: [.44, 0, .57], work: [.46, -.02, .66], spiral: [.60, .06, .66],
-      chain: [0.46, 0.07, 0.55], pyramid: [.50, .02, .66], bridge: [.52, .50, .48], bubble: [.62, .28, .56], climb: [.62, .32, .40], question: [.60, .24, .60], talk: [.50, .28, .56], alone: [.55, .48, .44] },
+      chain: [0.46, 0.07, 0.55], bridge: [.52, .50, .48], bubble: [.62, .28, .56], climb: [.62, .32, .40], question: [.60, .24, .60], talk: [.50, .28, .56], alone: [.55, .48, .44] },
     sp: { logo: [0, .40, .70], scatter: [-.12, .56, .74], ring: [0, .44, .72], loop: [0, .46, .59], work: [-.04, .49, .62], spiral: [0, .50, .72],
-      chain: [0, .40, .66], pyramid: [0, .46, .72], bridge: [0, .40, .64], bubble: [.1, .40, .62], climb: [0, .40, .62], question: [.1, .40, .72], talk: [0, .40, .72], alone: [0, .44, .66] }
+      chain: [0, .40, .66], bridge: [0, .40, .64], bubble: [.1, .40, .62], climb: [0, .40, .62], question: [.1, .40, .72], talk: [0, .40, .72], alone: [0, .44, .66] }
   };
   let W, H, A, sp;
   const sub = sections[0].classList.contains('page-head'); // 下層ページ
   const HEAD = { logo: [.52, .44, .42], ring: [.54, .28, .56], loop: [.44, .30, .50], work: [.58, .30, .48], spiral: [.56, .24, .60], scatter: [.12, .18, .9] };
   const HALF = { logo: .62, ring: 1, loop: .78, work: .93, spiral: 1.12, scatter: 1, chain: .95, bridge: .56, bubble: .9, climb: 1, question: 1, talk: .85, alone: .85 }; // 形の縦の半分
   let headTop = 0; // 見出しの文字が始まる高さ（スマホで、立体を上の空きに収めるために測る）
+  /* 主体性ピラミッド：文章の行と、球の段の高さを合わせる。スクロールで土台から積み上がり、積んだ段と文章が同時に灯る */
+  let lit = 0; const G = new Float32Array(N), tall = matchMedia('(min-height: 560px)');
+  const pyramid = (s, out, sec) => {
+    const li = [...sec.querySelectorAll('.pyr__list li')], pinEl = sec.firstElementChild, sr = sec.getBoundingClientRect(); // li は頂点から順
+    const u = clamp(-sr.top / Math.max(sr.height - H, 1), 0, 1), step = !tall.matches ? 3 : u < .28 ? 1 : u < .60 ? 2 : 3;
+    lit = sr.top < H * .3 && sr.bottom > H * .6 ? step : 0; // 前後の区画の形まで灯さない
+    if (sec.dataset.step !== String(step)) { sec.dataset.step = step; li.forEach((e, i) => { e.classList.toggle('on', 3 - i <= step); e.classList.toggle('now', 3 - i === step); }); }
+    const Y = y => 1 - y / H * 2;
+    let cx, cy, sc;
+    if (sp) { const r = sec.querySelector('.pyr__art').getBoundingClientRect(); cx = 0; cy = Y(r.top + r.height / 2); sc = Math.min(r.height / H * 2 / 1.52, A * 1.7 / 1.6); }
+    else {
+      const m = li.map(e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; });
+      cx = .5 * A; cy = Y(m[1]); sc = (m[2] - m[0]) / H * 2;
+      li.forEach((e, i) => { const x = (cx - (.24 + i * .28) * sc) / A * W / 2 + W / 2, w = Math.round(x - 14 - e.getBoundingClientRect().right); if (e._w !== w) { e._w = w; e.style.setProperty('--line', w + 'px'); } });
+    }
+    out.b = s.b.map((q, i) => { const on = (i < 3 ? 1 : 2) <= step; return [cx + q[0] * sc, cy + (q[1] + (on ? 0 : .5)) * sc, 0, on ? q[3] * sc : 0]; });
+    out.l = s.l; out.y = [cx, cy + (step === 3 ? .5 : .62) * sc, 0, (step === 3 ? .24 : .06) * sc]; out.t = [...out.y.slice(0, 3), 0];
+    out.c = [cx, cy, 0]; out.rot = .35; out.k = .16; out.cut = 1; out.pin = tall.matches && Math.abs(pinEl.getBoundingClientRect().top) < 1 ? 0 : 1;
+    return out;
+  };
   const world = (name, first, sec) => {
     first = first && sub;
     const s = SHAPES[name], out = { b: [], l: [], y: null, t: null, flat: 0, rot: 0, pin: 0, k: SHAPES[name] && SHAPES[name].k || 1 };
@@ -191,6 +213,7 @@
       const R = Math.hypot(A, 1) * 1.7;
       out.b = s.b.map(() => [0, -.2, -R, 0]); out.l = s.l; out.y = [0, 0, -R - .2, R]; out.t = [0, 0, -R, 0]; out.flat = 1; return out;
     }
+    if (name === 'pyramid') return pyramid(s, out, sec);
     let [px, py, sc0] = PLACE[sp ? 'sp' : 'pc'][name];
     if (first && !sp && HEAD[name]) [px, py, sc0] = HEAD[name];
     if (name === 'logo' || first) py += scrollY / H * 2; // 見出しと一緒に上へ流す（黒い球が黒い文字に重ならないように）
@@ -216,7 +239,7 @@
   };
   const lerpA = (a, b, t) => a.map((x, i) => mix(x, b[i], t));
   const mixAll = (a, b, t, u) => ({
-    b: a.b.map((q, i) => lerpA(q, b.b[i], smooth(clamp(u * 1.3 - i * .033, 0, 1)))), l: lerpA(a.l, b.l, t * t),
+    b: a.b.map((q, i) => lerpA(q, b.b[i], smooth(clamp(u * 1.3 - i * .033, 0, 1)))), l: lerpA(a.l, b.l, b.cut ? 1 - Math.pow(1 - clamp(u * 2.2, 0, 1), 3) : t * t), cut: b.cut,
     y: lerpA(a.y, b.y, t), t: lerpA(a.t, b.t, t), flat: mix(a.flat, b.flat, clamp(t * 2.4 - 1, 0, 1)), c: a.c && b.c ? lerpA(a.c, b.c, t) : (a.c || b.c),
     o: a.o && b.o ? lerpA(a.o, b.o, t) : a.o ? [...a.o.slice(0, 3), a.o[3] * (1 - t)] : b.o ? [...b.o.slice(0, 3), b.o[3] * t] : null,
     k: mix(a.k, b.k, t), rot: mix(a.rot, b.rot, t), pin: mix(a.pin, b.pin, t) });
@@ -268,11 +291,12 @@
     setTheme();
 
     // 区画の位置から、いまの形を決める
+    lit = 0;
     let s = world(sections[0].dataset.form, true);
     for (let i = 1; i < sections.length; i++) {
       const top = (sections[i].closest('.gap__pin') || sections[i]).getBoundingClientRect().top; // 止まる場面は、止まるまでに形が決まるように
       if (top > H) break;
-      const fm = sections[i].dataset.form, from = fm === 'fill' ? .75 : fm === 'seat' ? .75 : fm === 'scatter' ? .8 : .95, len = fm === 'fill' ? .7 : fm === 'seat' ? .65 : .8;
+      const fm = sections[i].dataset.form, after = sections[i - 1].dataset.form === 'pyramid', from = after ? .42 : fm === 'fill' ? .75 : fm === 'seat' ? .75 : fm === 'scatter' ? .8 : .95, len = after ? .42 : fm === 'fill' ? .7 : fm === 'seat' ? .65 : .8;
       s = blend(s, world(sections[i].dataset.form, false, sections[i]), clamp((H * from - top) / (H * len), 0, 1));
     }
     // 開幕：黄色い点が落ちてきて、そこから黒い球が生まれ、ロゴになる
@@ -317,6 +341,8 @@
     for (let i = 0; i < N - 1; i++) Lk[i] = Math.max(cur[LI + i], 0);
     const yr = Math.max(cur[YE + 3], 0), yp = place(YE, yr, 11);
     dark = mix(dark, document.body.dataset.theme === 'dark' ? 1 : 0, 1 - Math.exp(-dt / 200));
+    for (let i = 0; i < N; i++) G[i] = mix(G[i], lit === 1 && i < 3 || lit === 2 && (i === 3 || i === 4) ? 1 : 0, 1 - Math.exp(-dt / 160));
+    gl.uniform1fv(U.uG, G);
     gl.uniform4fv(U.uB, B); gl.uniform1fv(U.uL, Lk);
     gl.uniform4f(U.uY, yp[0], yp[1], yp[2], yr);
     gl.uniform4f(U.uT, yp[0] + cur[TA] - cur[YE], yp[1] + cur[TA + 1] - cur[YE + 1], yp[2] + cur[TA + 2] - cur[YE + 2], clamp(cur[TA + 3], 0, 1));
