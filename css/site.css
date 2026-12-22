@@ -106,7 +106,8 @@ body.is-menu-open .menu-btn::before, body.is-menu-open .menu-btn::after { backgr
 .clients { padding-block: 40px clamp(100px, 16vh, 180px); }
 .logos { overflow: hidden; } .logos .marquee__track { gap: 0; margin: 0; }
 .logos li { flex: none; padding-inline: clamp(24px, 3vw, 48px); display: grid; place-items: center; }
-.logos img { height: 44px; width: auto; max-width: none; filter: grayscale(1); mix-blend-mode: multiply; }
+.logos { background: #fff; box-shadow: 0 0 28px 28px #fff; } /* お客様のロゴは、色を変えずにそのまま見せる */
+.logos img { height: 44px; width: auto; max-width: none; }
 
 /* 理念 */
 .phil { padding-block: clamp(140px, 24vh, 280px); }
