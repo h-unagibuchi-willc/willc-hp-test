@@ -1,7 +1,7 @@
 /* dot.js — コンセプト「一つの点が、社会を動かす」の主役。
    ロゴの球と黄色い点を WebGL2 で立体に描き、区画ごとに形を変える。
    HTML 側： <section data-form="logo" data-theme="light">
-   形（data-form）：logo / scatter / one（一つの点だけ）/ ring / loop（続く＝∞。黄色い点が走り続ける）/ work（働く。黄色い点の人がパソコンに向かう）/ guide / spiral / fill
+   形（data-form）：logo / scatter / seat（空席の一つに収まる。縦長画面では one＝一つの点だけ）/ ring / loop（続く＝∞。黄色い点が走り続ける）/ work（働く。黄色い点の人がパソコンに向かう）/ guide / spiral / fill
    下層ページ用：chain（3事業）/ pyramid（バリュー）/ bridge（顧客と自社）/ bubble（発信）/ climb（成長）/ question（質問）/ talk（対話）/ alone（404）
    最初の区画が .page-head のときは、見出しと一緒に上へ流れる
    色（data-theme）：light / dark / yellow（body[data-theme] に反映し、CSS が背景と文字色を変える）
@@ -207,6 +207,13 @@
       const c = [A - (sp ? .05 : .075), .72 - pg * 1.44, 0];
       out.b = s.b.map(() => [...c, 0]); out.l = s.l; out.y = [...c, sp ? .014 : .02]; out.t = [...c, 0]; return out;
     }
+    if (name === 'seat') { // 黄色い点が、最初の空席に収まる
+      const e = document.querySelector('.seats i'), b = e.getBoundingClientRect();
+      const c = [((b.left + b.width / 2) / W * 2 - 1) * A, 1 - (b.top + b.height / 2) / H * 2, 0];
+      out.b = SHAPES.guide.b.map((_, i) => [c[0] + 2.2 * A + i * .1, c[1], -.5, 0]); out.l = SHAPES.guide.l; out.y = [...c, b.width / H]; out.t = [...c, 0];
+      const top = e.closest('.say__pin').getBoundingClientRect().top; out.pin = Math.abs(top) < 1 ? 0 : 1; // 画面に止まっている間は動かさない
+      return out;
+    }
     if (name === 'fill') {
       const R = Math.hypot(A, 1) * 1.7;
       out.b = s.b.map(() => [0, -.2, -R, 0]); out.l = s.l; out.y = [0, 0, -R - .2, R]; out.t = [0, 0, -R, 0]; out.flat = 1; return out;
@@ -300,14 +307,14 @@
     for (let i = 1; i < sections.length; i++) {
       const top = sections[i].getBoundingClientRect().top;
       if (top > H) break;
-      const fm = sections[i].dataset.form;
+      const fm = sp && sections[i].dataset.form === 'seat' ? 'one' : sections[i].dataset.form;
       if (sp && travels(fm)) { // 縦長画面では、文字の上を横切って変形させない。前の形は上へ流し、次の形は次の文章と一緒に現れる
         const cut = H * .62;
         if (top > cut) { s = sized(s, clamp((top - cut) / (H * .13), 0, 1)); continue; }
         s = sized(world(fm, false, sections[i]), smooth(clamp((cut - top) / (H * .34), 0, 1))); scene = i; continue;
       }
-      const after = sections[i - 1].dataset.form === 'pyramid', from = after ? .42 : fm === 'fill' ? .75 : fm === 'scatter' ? .8 : .95, len = after ? .42 : fm === 'fill' ? .7 : .8;
-      s = blend(s, world(sections[i].dataset.form, false, sections[i]), clamp((H * from - top) / (H * len), 0, 1));
+      const after = sections[i - 1].dataset.form === 'pyramid', from = after ? .42 : fm === 'fill' ? .75 : fm === 'seat' ? .75 : fm === 'scatter' ? .8 : .95, len = after ? .42 : fm === 'fill' ? .7 : fm === 'seat' ? .65 : .8;
+      s = blend(s, world(fm, false, sections[i]), clamp((H * from - top) / (H * len), 0, 1));
     }
     // 開幕：黄色い点が落ちてきて、そこから黒い球が生まれ、ロゴになる
     const T = (now - t0) / 1000;

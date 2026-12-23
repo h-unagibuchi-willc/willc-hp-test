@@ -65,6 +65,18 @@ body.is-menu-open .menu-btn::before, body.is-menu-open .menu-btn::after { backgr
 .gap__text { font-weight: 700; font-size: clamp(1.125rem, 1rem + .75vw, 1.65rem); line-height: 1.8; max-width: 28em; } .gap__text p + p { margin-top: .3em; }
 .src { font-size: var(--fs-xs); color: var(--sub); max-width: 44em; line-height: 1.7; margin-top: clamp(24px, 4vh, 44px); }
 .say { min-height: 100vh; min-height: 100svh; display: grid; align-items: center; padding-block: 72px; }
+/* 110個の空席は、横に広い画面だけ。スマホ・縦長画面では一つの点と文章だけにする */
+.seats, .say .src { display: none; }
+@media (min-width: 768px) and (min-aspect-ratio: 1/1) {
+  .seats { display: grid; } .say .src { display: block; margin: 0; max-width: 26em; } .gap__stage .src { display: none; }
+  .say__foot { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 40px; margin-top: clamp(48px, 8vh, 96px); }
+  .say { display: block; padding-block: 8vh 24vh; }
+}
+@media (min-width: 768px) and (min-aspect-ratio: 1/1) and (min-height: 700px) { .has-dot .say { height: 190svh; padding: 0; } .has-dot .say__pin { position: sticky; top: 0; height: 100svh; display: grid; align-items: center; padding-block: 72px 32px; } .has-dot .say__pin > .wrap { width: 100%; } }
+.seats { grid-template-columns: repeat(22, 1fr); gap: clamp(6px, 1.1vw, 20px); }
+.seats i { aspect-ratio: 1; border-radius: 50%; border: 1.5px solid #6a6a6a; transform: scale(0); transition: transform .9s cubic-bezier(.16,1,.3,1) calc(var(--i) * 9ms), background .6s 1.7s, border-color .6s 1.7s, box-shadow .6s 1.7s; }
+.seats.is-in i, .motion-off .seats i, .no-js .seats i { transform: none; }
+.no-dot .seats i:first-child, .no-js .seats i:first-child { background: #ffe100; border-color: #ffe100; }
 
 /* 3つの事業：形が変わる間、文字は留まる */
 .svc { height: 170vh; }
