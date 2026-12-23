@@ -1,7 +1,7 @@
 /* dot.js — コンセプト「一つの点が、社会を動かす」の主役。
    ロゴの球と黄色い点を WebGL2 で立体に描き、区画ごとに形を変える。
    HTML 側： <section data-form="logo" data-theme="light">
-   形（data-form）：logo / scatter / seat / ring / loop（続く＝∞。黄色い点が走り続ける）/ work（働く。黄色い点の人がパソコンに向かう）/ guide / spiral / fill
+   形（data-form）：logo / scatter / one（一つの点だけ）/ ring / loop（続く＝∞。黄色い点が走り続ける）/ work（働く。黄色い点の人がパソコンに向かう）/ guide / spiral / fill
    下層ページ用：chain（3事業）/ pyramid（バリュー）/ bridge（顧客と自社）/ bubble（発信）/ climb（成長）/ question（質問）/ talk（対話）/ alone（404）
    最初の区画が .page-head のときは、見出しと一緒に上へ流れる
    色（data-theme）：light / dark / yellow（body[data-theme] に反映し、CSS が背景と文字色を変える）
@@ -145,7 +145,7 @@
     scatter: { b: [[.62, .52, -.2, .20], [1.02, -.16, 0, .30], [.30, .80, -.4, .09], [1.18, .72, -.3, .12], [.52, -.52, -.1, .13], [.80, -.82, -.3, .19], [-.10, -.74, -.4, .07], [-.60, .84, -.4, .06], [1.30, .30, -.5, .08]], l: links(0), y: [.72, .06, .3, .13], tail: 0 },
     ring: (() => { const p = i => { const a = Math.PI * (.25 - i / 4); return [Math.cos(a) * .74, Math.sin(a) * .74]; };
       return { b: pad([1, 2, 3, 4, 5, 6, 7].map(i => [...p(i), 0, .215])), l: links(6, .075), y: [...p(0), .0, .25], tail: 0 }; })(),
-    loop: { b: Array.from({ length: N }, (_, i) => [...loopAt(i / N), .03]), l: links(0), y: [0, 0, 0, .235], tail: 0, tube: .135 },
+    loop: { b: Array.from({ length: N }, () => [0, 0, 0, .03]), l: links(0), y: [0, 0, 0, .235], tail: 0, tube: .135 },
     // 働く：黄色い点が頭。腰–肩–ひじ–手、パソコンの台–画面、机
     work: { b: [[-.80, -.52, 0, .28], [-.68, .02, 0, .25], [-.32, -.30, .1, .09], [.12, -.10, .1, .105], [.12, -.32, 0, .05], [.64, -.32, 0, .05], [.86, .32, 0, .05], [-.12, -.53, 0, .08], [1.06, -.53, 0, .08], [1.06, -.92, 0, .08]],
       l: [.255, .09, .085, 0, .05, .05, 0, .08, .08], y: [-.55, .60, 0, .29], tail: 0, k: .22 }, // k＝溶け合う度合い
@@ -158,15 +158,16 @@
     question: { b: pad([[-.44, .38, 0, .13], [-.30, .72, 0, .135], [.04, .86, 0, .14], [.37, .69, 0, .14], [.42, .33, 0, .14], [.16, .06, 0, .135], [.02, -.24, 0, .13]]), l: links(6, .1), y: [.02, -.72, 0, .18], tail: 0 },
     talk: { b: pad([[-.42, .22, -.05, .56], [-.80, -.34, 0, .06]]), l: links(1, .07), y: [.66, -.34, .25, .36], tail: 1 },
     alone: { b: [[-1.1, 0, 0, .2], [-.55, 0, 0, .2], [0, 0, 0, .2], [1.1, 0, 0, .2], [-1.1, -.55, 0, .2], [-.55, -.55, 0, .2], [0, -.55, 0, .2], [.55, -.55, 0, .2], [1.1, -.55, 0, .2]], l: links(0), y: [.55, .62, .2, .2], tail: 0 },
+    one: { b: pad([[0, 0, 0, 0]]), l: links(0), y: [0, 0, 0, .24], tail: 0 },
     guide: { b: pad([[0, 0, 0, 0]]), l: links(0), y: [0, 0, 0, .05], tail: 0 },
     fill: { b: pad([[0, 0, -4, 0]]), l: links(0), y: [0, 0, 0, 1], tail: 0 }
   };
   Object.values(SHAPES).forEach(s => { s.b = pad(s.b); while (s.l.length < N - 1) s.l.push(0); });
   // 置き場所 [横(-1左〜1右), 縦(-1下〜1上), 大きさ]。大きさは PC＝高さ基準、スマホ＝幅基準
   const PLACE = {
-    pc: { logo: [.35, .27, .55], scatter: [.1, 0, 1], ring: [.46, 0, .72], loop: [.44, 0, .57], work: [.46, -.02, .66], spiral: [.60, .06, .66],
+    pc: { logo: [.35, .27, .55], scatter: [.1, 0, 1], one: [.56, 0, 1], ring: [.46, 0, .72], loop: [.44, 0, .57], work: [.46, -.02, .66], spiral: [.66, .12, .52],
       chain: [0.46, 0.07, 0.55], bridge: [.52, .50, .48], bubble: [.62, .28, .56], climb: [.62, .32, .40], question: [.60, .24, .60], talk: [.50, .28, .56], alone: [.55, .48, .44] },
-    sp: { logo: [0, .40, .70], scatter: [-.12, .56, .74], ring: [0, .44, .72], loop: [0, .46, .59], work: [-.04, .49, .62], spiral: [0, .50, .72],
+    sp: { logo: [0, .40, .70], scatter: [-.12, .62, .64], one: [0, .36, 1], ring: [0, .44, .72], loop: [0, .46, .59], work: [-.04, .49, .62], spiral: [0, .50, .72],
       chain: [0, .40, .66], bridge: [0, .40, .64], bubble: [.1, .40, .62], climb: [0, .40, .62], question: [.1, .40, .72], talk: [0, .40, .72], alone: [0, .44, .66] }
   };
   let W, H, A, sp;
@@ -194,6 +195,10 @@
     out.c = [cx, cy, 0]; out.rot = .35; out.k = .16; out.cut = 1; out.pin = tall.matches && Math.abs(pinEl.getBoundingClientRect().top) < 1 ? 0 : 1;
     return out;
   };
+  // 文章が載っている箱の上端（画面に止まる区画は、止まる箱のほう）
+  const anchor = sec => (sec.querySelector('.svc__pin, .gap__pin') || sec).getBoundingClientRect().top;
+  const travels = name => !['guide', 'fill', 'pyramid', 'scatter'].includes(name);
+  const sized = (s, g) => ({ ...s, b: s.b.map(q => [q[0], q[1], q[2], q[3] * g]), l: s.l.map(w => w * g), y: [...s.y.slice(0, 3), s.y[3] * g], t: [...s.t.slice(0, 3), s.t[3] * g], o: s.o && [...s.o.slice(0, 3), s.o[3] * g] });
   const world = (name, first, sec) => {
     first = first && sub;
     const s = SHAPES[name], out = { b: [], l: [], y: null, t: null, flat: 0, rot: 0, pin: 0, k: SHAPES[name] && SHAPES[name].k || 1 };
@@ -201,13 +206,6 @@
       const max = document.documentElement.scrollHeight - innerHeight, pg = max > 0 ? scrollY / max : 0;
       const c = [A - (sp ? .05 : .075), .72 - pg * 1.44, 0];
       out.b = s.b.map(() => [...c, 0]); out.l = s.l; out.y = [...c, sp ? .014 : .02]; out.t = [...c, 0]; return out;
-    }
-    if (name === 'seat') { // 黄色い点が、最初の空席に収まる
-      const e = document.querySelector('.seats i'), b = e.getBoundingClientRect();
-      const c = [((b.left + b.width / 2) / W * 2 - 1) * A, 1 - (b.top + b.height / 2) / H * 2, 0];
-      out.b = SHAPES.guide.b.map((_, i) => [c[0] + 2.2 * A + i * .1, c[1], -.5, 0]); out.l = SHAPES.guide.l; out.y = [...c, b.width / H]; out.t = [...c, 0];
-      const top = e.closest('.gap__pin').getBoundingClientRect().top; out.pin = Math.abs(top) < 1 ? 0 : 1; // 画面に止まっている間は動かさない
-      return out;
     }
     if (name === 'fill') {
       const R = Math.hypot(A, 1) * 1.7;
@@ -222,26 +220,32 @@
       const top = 68, room = (headTop - top) / H * 2;
       sc = Math.min(sc, room / 2 * .94 / HALF[name]); py += 1 - (top + headTop) / H - PLACE.sp[name][1];
     }
-    if (sp && sec && sec.classList.contains('stage')) { hold = Math.max(0, -sec.getBoundingClientRect().top); py += hold / H * 2; } // 縦長画面では、文章と一緒に上へ流す
-    if (name === 'loop') s.y = [...loopAt((performance.now() - t0) / 7000), .235]; // 7秒で一周
+    const box = sp && sec && !first && sec.querySelector('.svc__pin'), tag = box && box.querySelector('.tag');
+    if (tag) { // ヘッダーと文章のあいだに収める
+      const y1 = tag.getBoundingClientRect().top - box.getBoundingClientRect().top - 18, y0 = 62;
+      sc = Math.min(sc, (y1 - y0) / H / HALF[name]); py = Math.max(py, 1 - (y0 + y1) / H);
+    }
+    if (sp && sec && !first) { hold = -anchor(sec); if (name === 'scatter') hold = Math.max(0, hold); py += hold / H * 2; } // 縦長画面では、いつも文章と一緒に流す（文字の上に重ならないように）
+    if (name === 'loop') s.y = [...loopAt((performance.now() - t0) / 18000), .235]; // 18秒で一周。読む邪魔をしない速さ
     let sb = s.b;
     if (name === 'work') { // 打つ、少し考える、また打つ
-      const w = (performance.now() - t0) / 1000, on = clamp(Math.sin(w * .9) * 3 + 1.6, 0, 1), k = Math.sin(w * 13) * .06 * on;
-      sb = s.b.map(q => q.slice()); sb[3][1] += k; sb[3][0] += Math.sin(w * 2.1) * .05 * on; sb[2][1] += k * .3;
+      const w = (performance.now() - t0) / 1000, on = clamp(Math.sin(w * .9) * 3 + 1.6, 0, 1), k = Math.sin(w * 7) * .025 * on;
+      sb = s.b.map(q => q.slice()); sb[3][1] += k; sb[2][1] += k * .3;
       s.y = [-.55 + .03 * on, .65 - .03 * on + Math.sin(w * 1.8) * .012, 0, .29];
     }
     const cx = px * A, tr = p => [cx + p[0] * sc, py + p[1] * sc, p[2] * sc];
     out.b = sb.map(q => [...tr(q), q[3] * sc]); out.l = s.l.map(w => w * sc);
     out.y = [...tr(s.y), s.y[3] * sc]; out.t = [...tr([s.y[0] - .27 * s.y[3] / .29, s.y[1] - .345 * s.y[3] / .29, s.y[2]]), s.tail];
     if (s.tube) out.o = [cx, py, sc, s.tube];
-    out.c = [cx, py, 0]; out.rot = 1; if (name === 'logo' || first || hold) out.pin = 1;
+    out.c = [cx, py, 0]; out.rot = 1; if (name === 'logo' || first || Math.abs(hold) >= 1) out.pin = 1;
     return out;
   };
   const lerpA = (a, b, t) => a.map((x, i) => mix(x, b[i], t));
+  const ring8 = (o, g) => { g = smooth(clamp(g, 0, 1)); return [o[0], o[1], o[2] * g, g > 0 ? o[3] : 0]; }; // ∞ は太さを保ったまま、真ん中から広がる（途中で細い線にしない）
   const mixAll = (a, b, t, u) => ({
     b: a.b.map((q, i) => lerpA(q, b.b[i], smooth(clamp(u * 1.3 - i * .033, 0, 1)))), l: lerpA(a.l, b.l, b.cut ? 1 - Math.pow(1 - clamp(u * 2.2, 0, 1), 3) : t * t), cut: b.cut,
     y: lerpA(a.y, b.y, t), t: lerpA(a.t, b.t, t), flat: mix(a.flat, b.flat, clamp(t * 2.4 - 1, 0, 1)), c: a.c && b.c ? lerpA(a.c, b.c, t) : (a.c || b.c),
-    o: a.o && b.o ? lerpA(a.o, b.o, t) : a.o ? [...a.o.slice(0, 3), a.o[3] * (1 - t)] : b.o ? [...b.o.slice(0, 3), b.o[3] * t] : null,
+    o: a.o && b.o ? lerpA(a.o, b.o, t) : a.o ? ring8(a.o, 1 - t / .6) : b.o ? ring8(b.o, (t - .4) / .6) : null,
     k: mix(a.k, b.k, t), rot: mix(a.rot, b.rot, t), pin: mix(a.pin, b.pin, t) });
   const blend = (a, b, u) => u <= 0 ? a : u >= 1 ? b : mixAll(a, b, smooth(u), u);
 
@@ -272,7 +276,7 @@
   const LI = N * 4, YE = LI + N - 1, TA = YE + 4, FL = TA + 4, ROT = FL + 1, C = ROT + 1, O = C + 3, K = O + 4;
   const isY = Array.from({ length: TA + 4 }, (_, i) => i < LI ? i % 4 === 1 : i === YE + 1 || i === TA + 1);
   const pack = s => [...s.b.flat(), ...s.l, ...s.y, ...s.t, s.flat, s.rot, ...(s.c || (cur ? cur.slice(C, C + 3) : [0, 0, 0])), ...(s.o || (cur ? [...cur.slice(O, O + 3), 0] : [0, 0, .5, 0])), s.k];
-  let vel = null, lastY = scrollY;
+  let vel = null, shown = 0, lastY = scrollY;
   const B = new Float32Array(N * 4), Lk = new Float32Array(N - 1);
   // 30コマごとに平均を取り、遅ければ解像度を一段下げる。下げても速くならないなら原因は描画ではないので元に戻してやめる
   let acc = 0, cnt = 0, before = 0, locked = false;
@@ -291,12 +295,18 @@
     setTheme();
 
     // 区画の位置から、いまの形を決める
-    lit = 0;
+    lit = 0; let scene = 0;
     let s = world(sections[0].dataset.form, true);
     for (let i = 1; i < sections.length; i++) {
-      const top = (sections[i].closest('.gap__pin') || sections[i]).getBoundingClientRect().top; // 止まる場面は、止まるまでに形が決まるように
+      const top = sections[i].getBoundingClientRect().top;
       if (top > H) break;
-      const fm = sections[i].dataset.form, after = sections[i - 1].dataset.form === 'pyramid', from = after ? .42 : fm === 'fill' ? .75 : fm === 'seat' ? .75 : fm === 'scatter' ? .8 : .95, len = after ? .42 : fm === 'fill' ? .7 : fm === 'seat' ? .65 : .8;
+      const fm = sections[i].dataset.form;
+      if (sp && travels(fm)) { // 縦長画面では、文字の上を横切って変形させない。前の形は上へ流し、次の形は次の文章と一緒に現れる
+        const cut = H * .62;
+        if (top > cut) { s = sized(s, clamp((top - cut) / (H * .13), 0, 1)); continue; }
+        s = sized(world(fm, false, sections[i]), smooth(clamp((cut - top) / (H * .34), 0, 1))); scene = i; continue;
+      }
+      const after = sections[i - 1].dataset.form === 'pyramid', from = after ? .42 : fm === 'fill' ? .75 : fm === 'scatter' ? .8 : .95, len = after ? .42 : fm === 'fill' ? .7 : .8;
       s = blend(s, world(sections[i].dataset.form, false, sections[i]), clamp((H * from - top) / (H * len), 0, 1));
     }
     // 開幕：黄色い点が落ちてきて、そこから黒い球が生まれ、ロゴになる
@@ -311,6 +321,7 @@
     // なめらかに加速し、行き過ぎずに追いつかせる（速さが途切れないので、液体らしく見える）
     const dy = (scrollY - lastY) / H * 2; lastY = scrollY;
     const goal = pack(s);
+    if (cur && scene !== shown) cur = null; shown = scene; // 場面が切り替わる瞬間は大きさ0なので、位置を飛ばしてよい
     if (!cur) { cur = goal; vel = goal.map(() => 0); }
     else {
       const p = s.pin, w = T < 3.6 ? mix(38, 11, smooth(clamp(T - 2.4, 0, 1))) : 11, h = dt / 1000, e = Math.exp(-w * h);
@@ -326,14 +337,14 @@
     m.x = mix(m.x, m.tx, em); m.y = mix(m.y, m.ty, em); m.on = mix(m.on, m.ton, em);
 
     const c = [cur[C], cur[C + 1]], still = clamp(cur[FL], 0, 1), rot = clamp(cur[ROT], 0, 1);
-    const ry = (m.x * .38 + Math.sin(T * .35) * .12) * rot, rx = (-m.y * .22 + Math.cos(T * .28) * .07) * rot;
+    const ry = (m.x * .14 + Math.sin(T * .35) * .035) * rot, rx = (-m.y * .08 + Math.cos(T * .28) * .02) * rot;
     const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
     const place = (o, r, i) => {
       let X = cur[o] - c[0], Y = cur[o + 1] - c[1], Z = cur[o + 2];
       [X, Z] = [X * cy + Z * sy, -X * sy + Z * cy]; [Y, Z] = [Y * cx - Z * sx, Y * sx + Z * cx];
-      const amp = Math.min(r * .12, .03) * rot, x = c[0] + X + Math.sin(T * .7 + i * 1.7) * amp, y = c[1] + Y + Math.cos(T * .6 + i * 2.3) * amp;
+      const amp = Math.min(r * .03, .007) * rot, x = c[0] + X + Math.sin(T * .7 + i * 1.7) * amp, y = c[1] + Y + Math.cos(T * .6 + i * 2.3) * amp;
       // 指が真上を通っても向きが急に反転しないよう、近くでは弱める
-      const dx = x - m.x * A, dy = y - m.y, d2 = dx * dx + dy * dy, f = Math.exp(-d2 * 9) * .11 * m.on * rot * (1 - still) * clamp(r * 6, 0, 1) / Math.sqrt(d2 + .012);
+      const dx = x - m.x * A, dy = y - m.y, d2 = dx * dx + dy * dy, f = Math.exp(-d2 * 9) * .05 * m.on * rot * (1 - still) * clamp(r * 6, 0, 1) / Math.sqrt(d2 + .012);
       return [x + dx * f, y + dy * f, Z];
     };
     let maxR = Math.max(cur[YE + 3], 0);

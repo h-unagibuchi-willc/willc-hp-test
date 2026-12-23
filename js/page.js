@@ -1,11 +1,5 @@
-/* page.js — 数え上げ・空席・画像の追従など */
+/* page.js — 数え上げ・画像の追従など */
 (() => {
-  // 空席：画面に入ったら、端から順に現れ、最後に最初の一席が黄色く埋まる
-  const seats = document.querySelector('.seats');
-  if (seats) {
-    [...seats.children].forEach((el, i) => el.style.setProperty('--i', i));
-    new IntersectionObserver((en, io) => en.forEach(e => { if (e.isIntersecting) { seats.classList.add('is-in'); io.disconnect(); } }), { threshold: .3 }).observe(seats);
-  }
   // 桁区切りのある数字を数え上げる
   if (window.gsap && window.ScrollTrigger && document.documentElement.classList.contains('motion-started')) document.querySelectorAll('[data-num]').forEach(el => {
     const o = { v: 0 }, to = +el.dataset.num;
